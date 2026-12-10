@@ -1,0 +1,28 @@
+# One LLM backend (the deterministic mock, spoken to as OpenAI) and one MCP relay backend (the
+# everything server). No `model` is pinned on the LLM backend, so the model the client sends is
+# the model the gateway reports -- the tests rely on that to create their own label values.
+apiVersion: enterpriseagentgateway.solo.io/v1alpha1
+kind: EnterpriseAgentgatewayBackend
+metadata:
+  name: obs-llm
+  namespace: agentgateway-system
+spec:
+  ai:
+    provider:
+      openai: {}
+      host: mock-llm.obs-lab.svc.cluster.local
+      port: 8080
+---
+apiVersion: enterpriseagentgateway.solo.io/v1alpha1
+kind: EnterpriseAgentgatewayBackend
+metadata:
+  name: obs-mcp
+  namespace: agentgateway-system
+spec:
+  mcp:
+    targets:
+      - name: everything
+        static:
+          host: mcp-server.obs-lab.svc.cluster.local
+          port: 80
+          protocol: StreamableHTTP

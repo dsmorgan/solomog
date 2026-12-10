@@ -1,0 +1,50 @@
+# The reference "everything" MCP server over Streamable HTTP. Pinned, because the npm package is
+# CalVer and tool names change between releases (the same pin as the mcp-ratelimit bundle).
+# node:20-alpine is multi-arch and runs npx at start, so the pod needs egress to npm and is up
+# long before it listens -- hence the TCP readiness probe.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-server
+  namespace: obs-lab
+spec:
+  selector:
+    matchLabels:
+      app: mcp-server
+  template:
+    metadata:
+      labels:
+        app: mcp-server
+    spec:
+      containers:
+        - name: mcp-server
+          image: node:20-alpine
+          command:
+            - sh
+            - -c
+            - npx -y @modelcontextprotocol/server-everything@2026.8.31 streamableHttp
+          ports:
+            - name: mcp-http
+              containerPort: 3001
+          env:
+            - name: PORT
+              value: "3001"
+          readinessProbe:
+            tcpSocket:
+              port: 3001
+            initialDelaySeconds: 5
+            periodSeconds: 3
+            failureThreshold: 40
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-server
+  namespace: obs-lab
+spec:
+  selector:
+    app: mcp-server
+  ports:
+    - port: 80
+      targetPort: 3001
+      appProtocol: agentgateway.dev/mcp

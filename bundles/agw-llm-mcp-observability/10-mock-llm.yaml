@@ -1,0 +1,129 @@
+# A deterministic OpenAI-compatible mock. The vLLM simulator that `apps:mock-openai` deploys
+# returns random token counts, so a test can only assert that "some number" appeared. This mock
+# returns FIXED usage, so the tests can assert exact values in metrics, logs, and spans:
+#
+#   chat:        prompt_tokens=42 (10 of them cached), completion_tokens=7
+#   embeddings:  prompt_tokens=5
+#   response model = request model + "-2026-01-01", so the request and response model labels
+#                    are distinguishable
+#   "tools" in the request           -> one tool call (get_weather {"city":"Paris"})
+#   "stream": true                   -> SSE chunks, usage in the final chunk
+#   model "obs-fail"                 -> HTTP 500
+#
+# Stdlib only, so python:3.12-alpine needs no pip install and starts in seconds.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mock-llm
+  namespace: obs-lab
+data:
+  server.py: |
+    import json, time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    USAGE = {"prompt_tokens": 42, "completion_tokens": 7, "total_tokens": 49,
+             "prompt_tokens_details": {"cached_tokens": 10}}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            print("mock-llm", self.command, self.path, flush=True)
+
+        def send_json(self, code, body):
+            data = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            self.send_json(200, {"status": "ok"})
+
+        def do_POST(self):
+            n = int(self.headers.get("content-length") or 0)
+            req = json.loads(self.rfile.read(n) or b"{}")
+            model = req.get("model") or "obs-model"
+            rmodel = model + "-2026-01-01"
+            if model == "obs-fail":
+                return self.send_json(500, {"error": {"message": "forced failure", "type": "server_error"}})
+            if self.path.endswith("/embeddings"):
+                return self.send_json(200, {
+                    "object": "list", "model": rmodel,
+                    "data": [{"object": "embedding", "index": 0, "embedding": [0.1, 0.2, 0.3]}],
+                    "usage": {"prompt_tokens": 5, "total_tokens": 5}})
+            if req.get("tools"):
+                msg = {"role": "assistant", "content": None, "tool_calls": [{
+                    "id": "call_obs1", "type": "function",
+                    "function": {"name": "get_weather", "arguments": "{\"city\":\"Paris\"}"}}]}
+                finish = "tool_calls"
+            else:
+                msg = {"role": "assistant", "content": "obs-canary reply"}
+                finish = "stop"
+            base = {"id": "chatcmpl-obs", "created": int(time.time()), "model": rmodel}
+            if not req.get("stream"):
+                return self.send_json(200, dict(base, object="chat.completion", usage=USAGE,
+                    choices=[{"index": 0, "message": msg, "finish_reason": finish}]))
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.end_headers()
+            def chunk(obj):
+                self.wfile.write(b"data: " + json.dumps(obj).encode() + b"\n\n")
+                self.wfile.flush()
+            c = dict(base, object="chat.completion.chunk")
+            chunk(dict(c, choices=[{"index": 0, "delta": {"role": "assistant", "content": "obs-"}, "finish_reason": None}]))
+            for word in ["canary ", "reply"]:
+                time.sleep(0.05)
+                chunk(dict(c, choices=[{"index": 0, "delta": {"content": word}, "finish_reason": None}]))
+            chunk(dict(c, choices=[{"index": 0, "delta": {}, "finish_reason": "stop"}]))
+            chunk(dict(c, choices=[], usage=USAGE))
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    ThreadingHTTPServer(("", 8080), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-llm
+  namespace: obs-lab
+spec:
+  selector:
+    matchLabels:
+      app: mock-llm
+  template:
+    metadata:
+      labels:
+        app: mock-llm
+    spec:
+      containers:
+        - name: mock-llm
+          image: python:3.12-alpine
+          command: ["python", "-u", "/app/server.py"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 3
+          volumeMounts:
+            - name: app
+              mountPath: /app
+      volumes:
+        - name: app
+          configMap:
+            name: mock-llm
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-llm
+  namespace: obs-lab
+spec:
+  selector:
+    app: mock-llm
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

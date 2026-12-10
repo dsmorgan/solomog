@@ -1,0 +1,7 @@
+# Workloads under test live in their own namespace. Gateway configuration (backends, routes,
+# policies, parameters) stays in agentgateway-system with the Gateway, so no ReferenceGrant is
+# needed between a route and its backend.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: obs-lab

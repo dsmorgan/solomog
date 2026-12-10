@@ -1,0 +1,46 @@
+# backend.ai.routes is a SUFFIX map from request path to request type. Without the Embeddings
+# entry an embeddings call is parsed as a chat completion, so the embeddings assertions would
+# test the wrong thing.
+apiVersion: enterpriseagentgateway.solo.io/v1alpha1
+kind: EnterpriseAgentgatewayPolicy
+metadata:
+  name: obs-llm-routes
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: obs-llm
+  backend:
+    ai:
+      routes:
+        /v1/chat/completions: Completions
+        /v1/embeddings: Embeddings
+---
+# The guard route: same request types, plus a regex prompt guard. A prompt containing
+# OBS-BLOCK-ME is rejected (Reject); any other prompt passes (Allow). Both outcomes increment
+# agentgateway_guardrail_checks_total -- the gateway records every check, not only the trips.
+apiVersion: enterpriseagentgateway.solo.io/v1alpha1
+kind: EnterpriseAgentgatewayPolicy
+metadata:
+  name: obs-llm-guard
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: obs-llm-guard
+  backend:
+    ai:
+      routes:
+        /v1/chat/completions: Completions
+        /v1/embeddings: Embeddings
+      promptGuard:
+        request:
+          - regex:
+              action: Reject
+              matches:
+                - OBS-BLOCK-ME
+            response:
+              statusCode: 403
+              message: blocked by obs-llm-guard

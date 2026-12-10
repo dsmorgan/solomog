@@ -1,0 +1,43 @@
+# A model cost catalog, so the cost signals (agentgateway_gen_ai_client_cost_usd_total,
+# agentgateway_cost_catalog_lookups_total, agw.ai.usage.cost.total, llm.cost) have something to
+# report. Rates are USD per 1,000,000 tokens, as strings.
+#
+# Both the requested model and the name the mock reports back are priced, so a lookup succeeds
+# whichever one the gateway keys on. "obs-unpriced" is deliberately absent, to produce a lookup
+# that is not Exact.
+#
+# modelCatalog is honored only on a GATEWAY-level EnterpriseAgentgatewayParameters (attached
+# through Gateway.spec.infrastructure.parametersRef), which 22-attach-parameters.sh does.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: obs-model-costs
+  namespace: agentgateway-system
+data:
+  catalog.json: |
+    {
+      "providers": {
+        "openai": {
+          "models": {
+            "obs-model": {
+              "rates": { "input": "1", "output": "2", "cacheRead": "0.5" }
+            },
+            "obs-model-2026-01-01": {
+              "rates": { "input": "1", "output": "2", "cacheRead": "0.5" }
+            }
+          }
+        }
+      }
+    }
+---
+apiVersion: enterpriseagentgateway.solo.io/v1alpha1
+kind: EnterpriseAgentgatewayParameters
+metadata:
+  name: obs-params
+  namespace: agentgateway-system
+spec:
+  modelCatalog:
+    sources:
+      - configMap:
+          name: obs-model-costs
+          key: catalog.json

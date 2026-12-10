@@ -1,0 +1,78 @@
+# The smallest possible trace sink: an OpenTelemetry collector that receives OTLP and prints
+# every span, with all its attributes, to its own stdout. The trace tests read
+# `kubectl logs deploy/obs-otel-collector` -- no Jaeger, Tempo, or UI needed.
+#
+# Logs are wired too, so an accessLog.otlp export can be pointed here when exploring by hand.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: obs-otel-collector
+  namespace: obs-lab
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+    exporters:
+      debug:
+        verbosity: detailed
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          exporters: [debug]
+        logs:
+          receivers: [otlp]
+          exporters: [debug]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: obs-otel-collector
+  namespace: obs-lab
+spec:
+  selector:
+    matchLabels:
+      app: obs-otel-collector
+  template:
+    metadata:
+      labels:
+        app: obs-otel-collector
+    spec:
+      containers:
+        - name: collector
+          image: otel/opentelemetry-collector:0.120.0
+          args: ["--config=/conf/config.yaml"]
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+          volumeMounts:
+            - name: conf
+              mountPath: /conf
+      volumes:
+        - name: conf
+          configMap:
+            name: obs-otel-collector
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: obs-otel-collector
+  namespace: obs-lab
+spec:
+  selector:
+    app: obs-otel-collector
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+      appProtocol: grpc
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318

@@ -1,0 +1,85 @@
+# The example policies from docs/llm-observability.md and docs/mcp-observability.md, merged:
+# a Gateway takes one frontend.tracing owner, so the two examples cannot both be applied as
+# written. Every attribute from either example is here under the same name, followed by the
+# remaining CEL expressions the two cheatsheets list in their "Fields you add with CEL" tables,
+# so each documented expression is exercised at least once.
+#
+# The collector is the bundle's own (12-otel-collector.yaml), which prints spans to stdout.
+apiVersion: enterpriseagentgateway.solo.io/v1alpha1
+kind: EnterpriseAgentgatewayPolicy
+metadata:
+  name: obs-telemetry
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: %%GATEWAY%%
+  frontend:
+    accessLog:
+      attributes:
+        add:
+          # --- from the LLM example ---
+          - name: llm.tool_calls
+            expression: llm.toolCalls
+          - name: caller
+            expression: jwt.sub
+          - name: llm.time_to_first_token
+            expression: llm.timeToFirstToken
+          # --- from the MCP example ---
+          - name: mcp.tool.arguments
+            expression: mcp.tool.arguments
+          - name: mcp.tool.error
+            expression: mcp.tool.error
+          # --- the rest of the documented CEL table entries ---
+          - name: obs.llm.prompt
+            expression: llm.prompt
+          - name: obs.llm.completion
+            expression: llm.completion
+          - name: obs.llm.cost
+            expression: llm.cost
+          - name: obs.llm.cost_rates
+            expression: llm.costRates
+          - name: obs.llm.time_per_output_token
+            expression: llm.timePerOutputToken
+          - name: obs.llm.cached_input_tokens
+            expression: llm.cachedInputTokens
+          - name: obs.llm.reasoning_tokens
+            expression: llm.reasoningTokens
+          - name: obs.mcp.tool.result
+            expression: mcp.tool.result
+          # The failure flag on its own, without the result payload.
+          - name: mcp.tool.is_error
+            expression: mcp.tool.result.isError
+          - name: obs.team
+            expression: request.headers["x-team"]
+    tracing:
+      backendRef:
+        kind: Service
+        name: obs-otel-collector
+        namespace: obs-lab
+        port: 4317
+      protocol: GRPC
+      randomSampling: "true"
+      attributes:
+        add:
+          - name: gen_ai.tool_calls
+            expression: llm.toolCalls
+          - name: caller
+            expression: jwt.sub
+          - name: mcp.tool.error
+            expression: mcp.tool.error
+          - name: mcp.tool.is_error
+            expression: mcp.tool.result.isError
+          - name: obs.team
+            expression: request.headers["x-team"]
+    metrics:
+      attributes:
+        add:
+          - name: team
+            expression: request.headers["x-team"]
+          - name: agent
+            expression: request.headers["x-agent-name"]
+          # Makes MCP tool failures visible in metrics on 2026.7.1, which has no outcome label.
+          - name: tool_error
+            expression: string(mcp.tool.result.isError)

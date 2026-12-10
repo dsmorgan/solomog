@@ -1,0 +1,83 @@
+# Four routes, two per protocol. The second of each pair carries one extra policy whose only job
+# is to produce a signal the plain route cannot:
+#
+#   /obs-llm        LLM, no extra policy
+#   /obs-llm-guard  LLM + a regex prompt guard  -> agentgateway_guardrail_checks_total
+#   /obs-mcp        MCP, no extra policy
+#   /obs-mcp-auth   MCP + Strict JWT            -> a 401 rejected before the MCP layer, and a
+#                                                  jwt.sub value for the caller attribute
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: obs-llm
+  namespace: agentgateway-system
+spec:
+  parentRefs:
+    - name: %%GATEWAY%%
+      namespace: agentgateway-system
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /obs-llm/
+      backendRefs:
+        - name: obs-llm
+          group: enterpriseagentgateway.solo.io
+          kind: EnterpriseAgentgatewayBackend
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: obs-llm-guard
+  namespace: agentgateway-system
+spec:
+  parentRefs:
+    - name: %%GATEWAY%%
+      namespace: agentgateway-system
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /obs-llm-guard/
+      backendRefs:
+        - name: obs-llm
+          group: enterpriseagentgateway.solo.io
+          kind: EnterpriseAgentgatewayBackend
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: obs-mcp
+  namespace: agentgateway-system
+spec:
+  parentRefs:
+    - name: %%GATEWAY%%
+      namespace: agentgateway-system
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /obs-mcp
+      backendRefs:
+        - name: obs-mcp
+          group: enterpriseagentgateway.solo.io
+          kind: EnterpriseAgentgatewayBackend
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: obs-mcp-auth
+  namespace: agentgateway-system
+spec:
+  parentRefs:
+    - name: %%GATEWAY%%
+      namespace: agentgateway-system
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /obs-mcp-auth
+      backendRefs:
+        - name: obs-mcp
+          group: enterpriseagentgateway.solo.io
+          kind: EnterpriseAgentgatewayBackend
