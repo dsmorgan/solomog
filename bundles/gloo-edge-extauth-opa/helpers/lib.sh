@@ -14,6 +14,17 @@ VHOST=edgeopa.test
 
 k() { kubectl --context "$CONTEXT" "$@"; }
 
+# solomog's shared load and Envoy helpers (scripts/lib/load.sh). Tests get SOLOMOG_LIB from
+# solomog; run by hand, walk up from this file to the repo's scripts/lib.
+if [ -z "${SOLOMOG_LIB:-}" ]; then
+  _d="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  while [ "$_d" != "/" ] && [ ! -f "$_d/scripts/lib/load.sh" ]; do _d="$(dirname "$_d")"; done
+  SOLOMOG_LIB="$_d/scripts/lib"
+fi
+# shellcheck source=/dev/null
+. "$SOLOMOG_LIB/load.sh"
+PROXY_SEL="gloo=gateway-proxy"
+
 new_id() { echo "edgeopa-$(date +%s)-$RANDOM"; }
 
 # req <id> <x-forwarded-for> <path>
@@ -24,23 +35,13 @@ req() {
     -w '\n%{http_code} %{time_total}\n' "$GW_URL$3"
 }
 
-proxy_pods() {
-  k -n "$GLOO_NS" get pod -l gloo=gateway-proxy --field-selector=status.phase=Running \
-    -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
-}
+proxy_pods() { load_pods "$CONTEXT" "$GLOO_NS" "$PROXY_SEL"; }
 
 # authz_count <ok|denied|error> — summed over every gateway-proxy pod.
 # Uses the per-upstream counter (cluster.<upstream>.ext_authz.*). Envoy also keeps the same
 # numbers under http.<listener>.ext_authz.*; summing both would double-count.
 authz_count() {
-  local p total=0 n
-  for p in $(proxy_pods); do
-    n="$(k -n "$GLOO_NS" exec "$p" -c gateway-proxy -- \
-          wget -qO- "http://127.0.0.1:19000/stats?filter=^cluster\..*\.ext_authz\.$1\$" 2>/dev/null \
-          | awk -F': ' '{s+=$2} END {print s+0}')"
-    total=$((total + ${n:-0}))
-  done
-  echo "$total"
+  envoy_stat_sum "$CONTEXT" "$GLOO_NS" "$PROXY_SEL" gateway-proxy "^cluster\..*\.ext_authz\.$1\$"
 }
 
 # log_line <id> [timeout_s] — the access log line for one request, polling because Envoy

@@ -345,6 +345,26 @@ also covers kagent and Agent Substrate):
     the Pods JSON alone is ~700KB and `--argjson` dies with `Argument list too long` (ARG_MAX).
     Pods are also pre-filtered to the ones drawn (gateway + worker pods).
 
+### Envoy proxies and load runs (`envoy`, `scripts/lib/load.sh`)
+
+- **`envoy`** ([scripts/envoy.sh](scripts/envoy.sh)) — read-only, through each Envoy's admin API.
+  Auto-discovers pods with a `gateway-proxy`, `kgateway-proxy` or `envoy` container (Istio sidecars
+  only with `POD`/`SELECTOR`, since every meshed pod has one) and skips terminating pods. Summary:
+  version, state, **workers** (`command_line_options.concurrency`), per-container CPU
+  request/limit and cgroup throttling, response classes, ext_authz ok/denied/error, overflows,
+  memory, listener and cluster counts. `VIEW=stats|server_info|clusters|listeners|config_dump`
+  passes through.
+- **[scripts/lib/load.sh](scripts/lib/load.sh)** — shared by `envoy` and bundle helpers:
+  `envoy_admin` (wget or curl in the container, Istio `pilot-agent`, then a port-forward for
+  distroless images; port 15000 for `istio-proxy`, else 19000), `envoy_stat_sum`,
+  `cgroup_cpu_stat` / `cgroup_cpu_sum`, `load_hog_start|stop` (a `cpu-hog` Deployment with a CPU
+  request and no limit, for node contention), `load_fortio_ensure` and `load_fortio_run` (one TSV
+  line: qps, codes, p50/p90/p99/max). Bundle helpers run by hand find it by walking up to
+  `scripts/lib`. bash 3.2-safe.
+- **Envoy worker count is version-dependent.** With no `--concurrency`, gloo-ee 1.21.x (Envoy 1.36)
+  and 1.22.6 (Envoy 1.38.7) start one worker per node core; 1.22.9 (Envoy 1.38.9) starts workers
+  to match the container's CPU limit (2 for a 2-CPU limit on a 16-core node). Check with `envoy`.
+
 ### Add-ons (shared UI, Portal & monitoring)
 Add-ons are a fourth thing alongside products/apps: cross-cutting helmfile modules
 in [helmfiles/addons/](helmfiles/addons/), usually installed by their own scripts.

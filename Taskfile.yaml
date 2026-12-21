@@ -232,6 +232,41 @@ tasks:
       CONTEXT: '{{.CONTEXT | default ""}}'
     silent: true
 
+  envoy:
+    desc: "Show Envoy proxy health, CPU throttling, and stats"
+    summary: |
+      A read-only look at the Envoy proxies on a cluster through their admin API: Gloo Edge
+      gateway-proxy, kgateway proxies, or Istio sidecars when you name them. The summary shows
+      Envoy version and worker count, CPU request/limit and cgroup throttling for every
+      container in the pod (an extauth sidecar included), response classes, ext_authz
+      ok/denied/error, overflows, memory, and config counts. Counters are since proxy start.
+
+      Variables:
+        CLUSTER    cluster to inspect (vind, or registered external)   REQUIRED — set CLUSTER (or CONTEXT)
+        VIEW       summary | stats | server_info | clusters | listeners | config_dump   default summary
+        FILTER     regex on stat names, for VIEW=stats
+        NAMESPACE  limit to one namespace (required with POD)
+        POD        one pod;  SELECTOR  a label selector instead of auto-discovery
+        CONTAINER  proxy container (default: gateway-proxy, kgateway-proxy, envoy, istio-proxy)
+
+      Examples:
+        solomog envoy CLUSTER=geopa
+        solomog envoy CLUSTER=geopa VIEW=stats FILTER='ext_authz'
+        solomog envoy CLUSTER=a8 SELECTOR=app=reviews CONTAINER=istio-proxy
+    vars:
+      CLUSTER: '{{.CLUSTER | default .CLUSTERS | default "" | splitList " " | first}}'
+    cmds:
+      - bash scripts/envoy.sh {{.CLUSTER}}
+    env:
+      CONTEXT: '{{.CONTEXT | default ""}}'
+      VIEW: '{{.VIEW | default ""}}'
+      FILTER: '{{.FILTER | default ""}}'
+      NAMESPACE: '{{.NAMESPACE | default ""}}'
+      POD: '{{.POD | default ""}}'
+      SELECTOR: '{{.SELECTOR | default ""}}'
+      CONTAINER: '{{.CONTAINER | default ""}}'
+    silent: true
+
   # ─── Stack — compose any products on a single cluster ─────────────────────
   # The general-purpose entry point. Installs any combination of products onto
   # one cluster, in dependency order. Single-product tasks below are shortcuts.

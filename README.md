@@ -502,6 +502,16 @@ solomog graph INPUT=routes.yaml OPEN=false
 solomog graph INPUT=routes.yaml STATUS=exported   # color nodes from status in the files
 ```
 
+For Envoy-based proxies (Gloo Edge, kgateway, Istio sidecars), `envoy` reads each proxy's admin
+API: version and worker count, CPU throttling for every container in the pod, response classes,
+ext_authz outcomes, overflows, and memory. Other views pass straight through:
+
+```bash
+solomog envoy CLUSTER=geopa                               # summary of every proxy found
+solomog envoy CLUSTER=geopa VIEW=stats FILTER=ext_authz   # raw stats, filtered
+solomog envoy CLUSTER=a8 SELECTOR=app=reviews CONTAINER=istio-proxy
+```
+
 - **`routes`** is built from kubectl CR `.status` only — so it also shows routes that
   *aren't* active (`Accepted` / `ResolvedRefs` / `Programmed` = False). The proxy's
   `/config_dump` omits those.
