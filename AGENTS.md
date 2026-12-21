@@ -35,7 +35,7 @@ including vcluster, copies `.env.example` to `.env` when absent, and symlinks
 
 These combine freely and are the core mental model:
 
-1. **Product** — `istio`, `gloo-mesh`, `kgateway`, `gloo-gateway`, `agentgateway`, `kagent`.
+1. **Product** — `istio`, `gloo-mesh`, `kgateway`, `gloo-gateway`, `gloo-edge`, `agentgateway`, `kagent`.
    One self-contained helmfile module each in [helmfiles/products/](helmfiles/products/).
    - `istio` = **enterprise**: Solo managed Istio via the **Gloo Operator**
      (`gloo-operator` OCI chart, ns `gloo-mesh`, license `manager.env.SOLO_ISTIO_LICENSE_KEY`)
@@ -51,6 +51,17 @@ These combine freely and are the core mental model:
      already on the cluster, then kgateway).
    - `gloo-gateway` = **Gloo Gateway** (gloo-ee/gloo 1.21.x, classic Helm repos, ns `gloo-system`,
      license top-level `license_key`). A *different product* from kgateway — do not merge them.
+   - `gloo-edge` = **Gloo Edge**: the same gloo-ee/gloo chart in classic Edge mode (gateway-proxy
+     Envoy; Gateway / VirtualService / AuthConfig API), release `gloo` in `gloo-system`. Own pins
+     `GLOO_EDGE_VERSION` / `GLOO_EDGE_COMMUNITY_VERSION` (track the latest patch: CVE fixes).
+     License `GLOO_EDGE_LICENSE_KEY` → `GLOO_GATEWAY_LICENSE_KEY` → `SOLO_LICENSE_KEY`. Can't share
+     a cluster with `gloo-gateway`; `stack.sh` refuses both, in one run or across runs.
+     CLI-only: `GLOO_EDGE_EXTAUTH=standalone|sidecar|off` (enterprise; sidecar sets both
+     `envoySidecar` and `standaloneDeployment: false`, since the chart default wins otherwise) and
+     `GLOO_EDGE_VALUES=<file>` (one more values file, layered last). Bundle hooks install it with
+     `gloo_edge_sync` from [scripts/lib/gloo-edge.sh](scripts/lib/gloo-edge.sh) and pass their
+     tuning as a values file; never a hook-local `helm install`. Gotcha: in a values file, a key
+     with nothing under it (`extAuth:`, `deployment:`) is null, and Helm deletes the chart default.
    - `agentgateway` = **enterprise agentgateway** (CalVer OCI charts `enterprise-agentgateway[-crds]`,
      ns `agentgateway-system`, license `licensing.licenseKey`). Community uses a separate OSS line.
      CLI-only: `TOKEN_EXCHANGE=true` enables the OBO STS and restarts the `agw` dataplane
@@ -103,7 +114,7 @@ These combine freely and are the core mental model:
    (does not fail — the evaluation path stays usable on newer vind images).
 4. `gen-certs.sh` — only if `istio` or `gloo-mesh` is requested.
 5. For each product in **`CANONICAL_ORDER`** (`istio gloo-mesh kgateway
-   gloo-gateway agentgateway kagent`), if requested:
+   gloo-gateway gloo-edge agentgateway kagent`), if requested:
    - kagent: run `prepare-kagent.sh` first (provider + JWT/OIDC secrets)
    - `helmfile sync -f products/<p>.yaml.gotmpl -e $EDITION --kube-context $CTX`
    - enterprise agentgateway + `TOKEN_EXCHANGE=true`: restart the `agw` dataplane

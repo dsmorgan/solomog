@@ -183,6 +183,29 @@ explain_product_gloo_gateway() {
   fi
 }
 
+# Gloo Edge: the gloo-ee chart's defaults are already classic Edge mode (gateway-proxy on,
+# kubeGateway off), so the recipe only adds the license and the extauth layout.
+explain_product_gloo_edge() {
+  echo "# Docs: https://docs.solo.io/gloo-edge/latest/installation/enterprise/"
+  echo "# Same chart as Gloo Gateway, classic Edge mode. Can't share a cluster with gloo-gateway."
+  if [ "$EDITION" = "community" ]; then
+    explain_helm_repo gloo https://storage.googleapis.com/solo-public-helm \
+      gloo gloo/gloo "${GLOO_EDGE_COMMUNITY_VERSION}" gloo-system --wait
+  elif [ "${GLOO_EDGE_EXTAUTH:-}" = "sidecar" ]; then
+    explain_helm_repo glooe https://storage.googleapis.com/gloo-ee-helm \
+      gloo glooe/gloo-ee "${GLOO_EDGE_VERSION}" gloo-system \
+      '--set license_key="$GLOO_GATEWAY_LICENSE_KEY"' \
+      '--set global.extensions.extAuth.envoySidecar=true' \
+      '--set global.extensions.extAuth.standaloneDeployment=false' \
+      --wait
+  else
+    explain_helm_repo glooe https://storage.googleapis.com/gloo-ee-helm \
+      gloo glooe/gloo-ee "${GLOO_EDGE_VERSION}" gloo-system \
+      '--set license_key="$GLOO_GATEWAY_LICENSE_KEY"' \
+      --wait
+  fi
+}
+
 explain_product_gloo_mesh() {
   if [ "$EDITION" != "enterprise" ]; then
     echo "# gloo-mesh is enterprise-only; community edition installs nothing."
@@ -259,6 +282,7 @@ explain_emit_products() {
       agentgateway) explain_product_agentgateway ;;
       kgateway)     explain_product_kgateway ;;
       gloo-gateway) explain_product_gloo_gateway ;;
+      gloo-edge)    explain_product_gloo_edge ;;
       gloo-mesh)    explain_product_gloo_mesh ;;
       kagent)       explain_product_kagent ;;
       *)            echo "# Unknown product '${p}'." ;;
@@ -269,7 +293,7 @@ explain_emit_products() {
 # Canonical install order — same as scripts/stack.sh.
 explain_canonical_order() {
   local wanted="$1" p out=""
-  for p in istio gloo-mesh kgateway gloo-gateway agentgateway kagent; do
+  for p in istio gloo-mesh kgateway gloo-gateway gloo-edge agentgateway kagent; do
     case " $wanted " in
       *" $p "*) out="${out}${out:+ }${p}" ;;
     esac
@@ -293,6 +317,7 @@ explain_task_products() {
     kgateway) products="kgateway" ;;
     kagent) products="kagent" ;;
     gloo-gateway) products="gloo-gateway" ;;
+    gloo-edge) products="gloo-edge" ;;
     gloo-mesh) products="gloo-mesh" ;;
     agentgateway:ui)
       products="agentgateway"

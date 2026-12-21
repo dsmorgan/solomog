@@ -1,0 +1,27 @@
+# Gloo Edge Enterprise (gloo-ee) in classic Edge mode, sized for a laptop cluster.
+# Layered under the module's license and extauth values, and under GLOO_EDGE_VALUES.
+# Chart defaults kept on purpose: extauth and rate limiting (with Redis) are enabled, and
+# gateway-proxy gets a LoadBalancer Service.
+gloo:
+  kubeGateway:
+    enabled: false
+  gloo:
+    # One controller replica, so no leader election (as in products/gloo-gateway.yaml).
+    disableLeaderElection: true
+  gatewayProxies:
+    gatewayProxy:
+      disabled: false
+# Gloo Federation (gloo-fed + its console) is on by default in the subchart's own values, so
+# it's missing from the chart's top-level defaults. Its API server backs the Gloo UI
+# (gloo-fed-console) and has its own switch. Single-cluster repros need neither.
+gloo-fed:
+  enabled: false
+  glooFedApiserver:
+    enable: false
+# Monitoring add-ons this repo installs separately (solomog monitoring) or doesn't need.
+grafana:
+  defaultInstallationEnabled: false
+prometheus:
+  enabled: false
+observability:
+  enabled: false

@@ -1,0 +1,49 @@
+# Rego policy loaded by extauth from this ConfigMap (AuthConfig opaAuth.modules).
+#
+# Shape: a source-IP allowlist per path prefix, with the client IP read from the first entry
+# of X-Forwarded-For. A generic stand-in for a per-tenant allowlist behind a cloud load
+# balancer. Addresses are documentation ranges (RFC 5737).
+#
+# /slow is a test-only path: the rule burns CPU on purpose so extauth misses Envoy's
+# ext_authz timeout (200ms by default), which tests/30 uses to show a timeout returns 403.
+# If tests/30 reports the /slow request was answered in time, widen the ranges in slow_work.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edgeopa-policy
+  namespace: edgeopa
+  labels: {solomog.io/bundle: gloo-edge-extauth-opa}
+data:
+  policy.rego: |
+    package edgeopa
+
+    import rego.v1
+
+    default allow := false
+
+    # path prefix -> CIDRs allowed to call it
+    allowlist := {
+      "/public": ["0.0.0.0/0"],
+      "/app": ["203.0.113.0/24", "198.51.100.10/32"],
+      "/slow": ["0.0.0.0/0"],
+    }
+
+    xff := object.get(input.http_request.headers, "x-forwarded-for", "")
+
+    client_ip := trim_space(split(xff, ",")[0])
+
+    allow if {
+      not startswith(input.http_request.path, "/slow")
+      some prefix, cidrs in allowlist
+      startswith(input.http_request.path, prefix)
+      some cidr in cidrs
+      net.cidr_contains(cidr, client_ip)
+    }
+
+    allow if {
+      startswith(input.http_request.path, "/slow")
+      slow_work > 0
+    }
+
+    # About a million iterations over two small ranges: CPU without a large allocation.
+    slow_work := count([1 | some i in numbers.range(1, 2000); some j in numbers.range(1, 500); (i * j) % 97 == 0])

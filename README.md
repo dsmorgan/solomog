@@ -241,12 +241,14 @@ everything still works, sudo just prompts. Not needed at all for `DNS=real`
 ## Concepts
 
 - **Products** are composable helmfile modules in [helmfiles/products/](helmfiles/products/):
-  `istio`, `gloo-mesh`, `kgateway`, `gloo-gateway`, `agentgateway`, `kagent`.
+  `istio`, `gloo-mesh`, `kgateway`, `gloo-gateway`, `gloo-edge`, `agentgateway`, `kagent`.
   - `istio` = enterprise installs **Solo managed Istio** via the **Gloo Operator** +
     a `ServiceMeshController` CR (`dataplaneMode` Ambient/Sidecar); community installs
     upstream Istio Helm charts.
   - `kgateway` = **enterprise kgateway** (kgateway 2.3.x) / upstream kgateway in community.
   - `gloo-gateway` = **Gloo Gateway** (gloo-ee 1.21.x) — a *separate* product, not the same as kgateway.
+  - `gloo-edge` = **Gloo Edge** (gloo-ee 1.22.x by default): the same chart in classic Edge mode, with the
+    gateway-proxy Envoy and the VirtualService API. Can't share a cluster with `gloo-gateway`.
   - `agentgateway` = **enterprise agentgateway** (CalVer default; override for SemVer customer pins) / OSS agentgateway in community.
   - `kagent` = stable **OSS kagent** in community; the **Solo Enterprise build**
     plus the shared management/UI plane in enterprise (experimental in solomog).
@@ -287,12 +289,15 @@ solomog gloo-mesh:single CLUSTER=cluster-one     # istio + Gloo Mesh mgmt plane
 solomog kgateway CLUSTER=cluster-one             # enterprise kgateway 2.3.x
 solomog kgateway:with-istio CLUSTER=cluster-one
 solomog gloo-gateway CLUSTER=cluster-one         # Gloo Gateway 1.21.x (separate product)
+solomog gloo-edge CLUSTER=cluster-one            # Gloo Edge, classic Edge mode
+solomog gloo-edge CLUSTER=cluster-one GLOO_EDGE_EXTAUTH=sidecar   # extauth in the gateway-proxy pod
 solomog agentgateway CLUSTER=cluster-one
 solomog kagent CLUSTER=cluster-one               # Enterprise evaluation topology (experimental)
 
 # Community editions (no license key needed)
 solomog kgateway EDITION=community CLUSTER=cluster-one
 solomog gloo-gateway EDITION=community CLUSTER=cluster-one
+solomog gloo-edge EDITION=community CLUSTER=cluster-one
 solomog kagent EDITION=community CLUSTER=cluster-one
 solomog kagent EDITION=community CLUSTER=cluster-one KAGENT_PROVIDER=ollama
 ```

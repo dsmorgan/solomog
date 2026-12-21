@@ -240,11 +240,11 @@ tasks:
     desc: 'Compose any products onto a cluster'
     summary: |
       Create a cluster and install any products onto it in dependency order (istio → gloo-mesh
-      → kgateway → gloo-gateway → agentgateway → kagent), whatever order you list. Istio certs
+      → kgateway → gloo-gateway → gloo-edge → agentgateway → kagent), whatever order you list. Istio certs
       are generated first when a mesh product is requested.
 
       Variables:
-        PRODUCTS     space-separated products to install (REQUIRED)   istio | gloo-mesh | kgateway | gloo-gateway | agentgateway | kagent
+        PRODUCTS     space-separated products to install (REQUIRED)   istio | gloo-mesh | kgateway | gloo-gateway | gloo-edge | agentgateway | kagent
         CLUSTER      cluster name (vind, or registered external)  REQUIRED — set CLUSTER (or CONTEXT)
         EDITION      enterprise | community                           default enterprise
         ISTIO_MODE   ambient | sidecar (only affects istio)           default ambient
@@ -261,6 +261,7 @@ tasks:
         KGATEWAY_SKIP_SHARED_CRDS  true when agentgateway already owns the shared ext-auth /
                          rate-limit / WAF CRDs. CLI-only, default false. Only helps the
                          agentgateway-first order — one run installs kgateway first.
+        GLOO_EDGE_EXTAUTH / GLOO_EDGE_VALUES   gloo-edge knobs; see `solomog help gloo-edge`.
         KAGENT_PROVIDER   openAI | anthropic | ollama (kagent only)  default openAI
         KAGENT_MODEL      optional model override                   default chart value
         KAGENT_OLLAMA_HOST  Ollama endpoint                         default host.docker.internal:11434
@@ -293,6 +294,9 @@ tasks:
       # CLI-only for the same reason (see the kgateway task).
       KGATEWAY_ELS_CRD: '{{.KGATEWAY_ELS_CRD | default "false"}}'
       KGATEWAY_SKIP_SHARED_CRDS: '{{.KGATEWAY_SKIP_SHARED_CRDS | default "false"}}'
+      # CLI-only (see the gloo-edge task).
+      GLOO_EDGE_EXTAUTH: '{{.GLOO_EDGE_EXTAUTH | default ""}}'
+      GLOO_EDGE_VALUES: '{{.GLOO_EDGE_VALUES | default ""}}'
       TOKEN_EXCHANGE_JWKS_URL: '{{.TOKEN_EXCHANGE_JWKS_URL | default (env "TOKEN_EXCHANGE_JWKS_URL") | default ""}}'
       # CLI-only, like TOKEN_EXCHANGE: no .env fallback (see the helmfile for why).
       TOKEN_EXCHANGE_ISSUER: '{{.TOKEN_EXCHANGE_ISSUER | default ""}}'
@@ -712,6 +716,42 @@ tasks:
       - bash scripts/stack.sh {{.CLUSTER}} gloo-gateway
     env:
       EDITION: '{{.EDITION}}'
+
+  # ─── Gloo Edge (same chart as Gloo Gateway, classic Edge mode) ────────────
+
+  gloo-edge:
+    desc: "1 cluster · Gloo Edge"
+    summary: |
+      Install Gloo Edge (gloo-ee in classic Edge mode: gateway-proxy, VirtualService API) on one
+      cluster. Shortcut for: stack PRODUCTS="gloo-edge". Can't share a cluster with gloo-gateway.
+
+      Variables:
+        CLUSTER            cluster name (vind, or registered external)   REQUIRED — set CLUSTER (or CONTEXT)
+        EDITION            enterprise | community                         default enterprise
+        GLOO_EDGE_EXTAUTH  standalone | sidecar | off (enterprise only). sidecar runs extauth in
+                           the gateway-proxy pod. CLI-only, default standalone.
+        GLOO_EDGE_VALUES   one more Helm values file, layered last: absolute, or relative to the
+                           solomog repo. CLI-only. Pass the same knobs on every run, or Helm
+                           reverts them.
+
+      Version: GLOO_EDGE_VERSION / GLOO_EDGE_COMMUNITY_VERSION in versions.env. To change it for
+      one run, prefix the shell: GLOO_EDGE_VERSION=1.21.17 solomog gloo-edge CLUSTER=aaa
+
+      Examples:
+        solomog gloo-edge CLUSTER=aaa
+        solomog gloo-edge CLUSTER=aaa GLOO_EDGE_EXTAUTH=sidecar
+        solomog gloo-edge CLUSTER=aaa EDITION=community
+    vars:
+      CLUSTER: '{{.CLUSTER | default .CLUSTERS | default "" | splitList " " | first}}'
+    cmds:
+      - bash scripts/stack.sh {{.CLUSTER}} gloo-edge
+    env:
+      EDITION: '{{.EDITION}}'
+      CONTEXT: '{{.CONTEXT | default ""}}'
+      # CLI-only: never in .env, so one cluster's extauth layout or values file can't leak
+      # into another cluster's install.
+      GLOO_EDGE_EXTAUTH: '{{.GLOO_EDGE_EXTAUTH | default ""}}'
+      GLOO_EDGE_VALUES: '{{.GLOO_EDGE_VALUES | default ""}}'
 
   # ─── agentgateway ────────────────────────────────────────────────────────
 

@@ -5,6 +5,7 @@ gloo_mesh_version: "{{ env "GLOO_MESH_VERSION" }}"
 gloo_operator_version: "{{ env "GLOO_OPERATOR_VERSION" }}"
 kgateway_version: "{{ env "KGATEWAY_VERSION" }}"
 gloo_gateway_version: "{{ env "GLOO_GATEWAY_VERSION" }}"
+gloo_edge_version: "{{ env "GLOO_EDGE_VERSION" }}"
 agentgateway_version: "{{ env "AGENTGATEWAY_VERSION" }}"
 kagent_version: "{{ env "KAGENT_VERSION" }}"
 istio_version: "{{ env "ISTIO_VERSION" }}"
@@ -44,6 +45,8 @@ istio_license_key:        '{{ env "SOLO_ISTIO_LICENSE_KEY"   | default (env "GLO
 gloo_mesh_license_key:    '{{ env "GLOO_MESH_LICENSE_KEY"    | default (env "SOLO_LICENSE_KEY") | default "" }}'
 kgateway_license_key:     '{{ env "KGATEWAY_LICENSE_KEY"     | default (env "SOLO_LICENSE_KEY") | default "" }}'
 gloo_gateway_license_key: '{{ env "GLOO_GATEWAY_LICENSE_KEY" | default (env "SOLO_LICENSE_KEY") | default "" }}'
+# Gloo Edge uses the same gloo-ee license as Gloo Gateway unless it has its own.
+gloo_edge_license_key:    '{{ env "GLOO_EDGE_LICENSE_KEY" | default (env "GLOO_GATEWAY_LICENSE_KEY") | default (env "SOLO_LICENSE_KEY") | default "" }}'
 agentgateway_license_key: '{{ env "AGENTGATEWAY_LICENSE_KEY" | default (env "SOLO_LICENSE_KEY") | default "" }}'
 kagent_license_key:       '{{ env "KAGENT_LICENSE_KEY"       | default (env "SOLO_LICENSE_KEY") | default "" }}'
 # The singleton management chart accepts one license. Solo's documented path
@@ -61,6 +64,7 @@ helm_repo_gloo_operator:  ""
 helm_repo_gloo_mesh:      ""
 helm_repo_kgateway:       ""
 helm_repo_gloo_gateway:   ""
+helm_repo_gloo_edge:      ""
 helm_repo_agentgateway:   ""
 helm_repo_kagent:         ""
 helm_repo_solo_enterprise: ""   # `management` chart (Solo UI) — enterprise only

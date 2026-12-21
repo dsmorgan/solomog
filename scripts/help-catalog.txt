@@ -37,6 +37,7 @@ prefix	stack	products
 prefix	kgateway	products
 prefix	agentgateway	products
 prefix	gloo-gateway	products
+prefix	gloo-edge	products
 prefix	gloo-mesh	products
 prefix	kagent	products
 prefix	portal	products

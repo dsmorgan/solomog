@@ -1,0 +1,24 @@
+# One virtual host, every route through the OPA AuthConfig, all to the echo backend.
+# Tests use Host: edgeopa.test.
+apiVersion: gateway.solo.io/v1
+kind: VirtualService
+metadata:
+  name: edgeopa
+  namespace: edgeopa
+  labels: {solomog.io/bundle: gloo-edge-extauth-opa}
+spec:
+  virtualHost:
+    domains: ["edgeopa.test"]
+    options:
+      extauth:
+        configRef:
+          name: edgeopa
+          namespace: edgeopa
+    routes:
+      - matchers:
+          - prefix: /
+        routeAction:
+          single:
+            upstream:
+              name: edgeopa-echo
+              namespace: edgeopa
