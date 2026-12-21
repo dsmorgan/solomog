@@ -51,6 +51,10 @@ These combine freely and are the core mental model:
      already on the cluster, then kgateway).
    - `gloo-gateway` = **Gloo Gateway** (gloo-ee/gloo 1.21.x, classic Helm repos, ns `gloo-system`,
      license top-level `license_key`). A *different product* from kgateway — do not merge them.
+     Pins `GLOO_GATEWAY_VERSION` / `GLOO_GATEWAY_COMMUNITY_VERSION` (OSS patch numbers differ) and
+     `GLOO_GATEWAY_GATEWAY_API_VERSION` (1.4.0: the Gateway API Gloo Gateway 1.21 is built against,
+     not the repo-wide `GATEWAY_API_VERSION`). Its presync hook applies those CRDs server-side but
+     never downgrades: a newer Gateway API from an earlier product stays, with a warning.
    - `gloo-edge` = **Gloo Edge**: the same gloo-ee/gloo chart in classic Edge mode (gateway-proxy
      Envoy; Gateway / VirtualService / AuthConfig API), release `gloo` in `gloo-system`. Own pins
      `GLOO_EDGE_VERSION` / `GLOO_EDGE_COMMUNITY_VERSION` (track the latest patch: CVE fixes).

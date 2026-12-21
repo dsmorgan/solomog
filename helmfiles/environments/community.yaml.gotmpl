@@ -13,6 +13,7 @@ kgateway_version: "{{ env "KGATEWAY_COMMUNITY_VERSION" }}"
 # Chart: gloo/gloo. Namespace: gloo-system.
 # https://docs.solo.io/gateway/1.21.x/quickstart/
 helm_repo_gloo_gateway: "https://storage.googleapis.com/solo-public-helm"
+gloo_gateway_version: "{{ env "GLOO_GATEWAY_COMMUNITY_VERSION" }}"
 
 # Gloo Edge open source — chart gloo/gloo in classic Edge mode. No extauth or rate limiting
 # (Enterprise only). Its patch numbers differ from gloo-ee.

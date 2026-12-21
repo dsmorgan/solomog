@@ -2,10 +2,12 @@
 # Chart coordinates mirror helmfiles/environments/enterprise.yaml and
 # community.yaml.gotmpl — a static table, not a helmfile parse.
 
+# explain_gateway_api [version] — a product built against a specific Gateway API (Gloo Gateway)
+# passes its own version; the rest use GATEWAY_API_VERSION.
 explain_gateway_api() {
   [ "${EXPLAIN_GWAPI_DONE}" = 1 ] && return 0
   EXPLAIN_GWAPI_DONE=1
-  local ver="${GATEWAY_API_VERSION:-1.5.1}"
+  local ver="${1:-${GATEWAY_API_VERSION:-1.5.1}}"
   echo "# Gateway API CRDs (applied before the product charts)"
   echo "kubectl apply --server-side -f \\"
   echo "  https://github.com/kubernetes-sigs/gateway-api/releases/download/v${ver}/standard-install.yaml"
@@ -169,12 +171,12 @@ explain_product_kgateway() {
 }
 
 explain_product_gloo_gateway() {
-  explain_gateway_api
+  explain_gateway_api "${GLOO_GATEWAY_GATEWAY_API_VERSION:-1.4.0}"
   echo "# Docs: https://docs.solo.io/gateway/1.21.x/quickstart/"
   echo "# Distinct product from kgateway — different chart, namespace, and license path."
   if [ "$EDITION" = "community" ]; then
     explain_helm_repo gloo https://storage.googleapis.com/solo-public-helm \
-      gloo-gateway gloo/gloo "${GLOO_GATEWAY_VERSION}" gloo-system --wait
+      gloo-gateway gloo/gloo "${GLOO_GATEWAY_COMMUNITY_VERSION}" gloo-system --wait
   else
     explain_helm_repo glooe https://storage.googleapis.com/gloo-ee-helm \
       gloo-gateway glooe/gloo-ee "${GLOO_GATEWAY_VERSION}" gloo-system \

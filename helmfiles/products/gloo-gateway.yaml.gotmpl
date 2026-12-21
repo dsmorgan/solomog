@@ -11,7 +11,11 @@
 # Composed via: solomog stack CLUSTER=... PRODUCTS="gloo-gateway"
 #
 # The kube gateway integration requires the upstream Gateway API CRDs, which the
-# Gloo chart does not bundle — a presync hook applies them first.
+# Gloo chart does not bundle — a presync hook applies them first, at the version Gloo Gateway is
+# built against (GLOO_GATEWAY_GATEWAY_API_VERSION, 1.4.0 for 1.21), server-side like the other
+# modules. It never downgrades: when an earlier product (kgateway, istio) already installed a
+# newer Gateway API, the hook keeps it and warns, because Gloo Gateway is then outside its
+# documented support.
 
 bases:
   - ../commons.yaml
@@ -35,14 +39,27 @@ releases:
     hooks:
       - events: ["presync"]
         showlogs: true
-        command: kubectl
+        command: bash
         args:
-          - "--context={{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
-          - apply
-          - -f
-          # TODO: pinned to v1.4.0 and lacks --server-side; other products use
-          # .Values.gateway_api_version (1.5.x) with --server-side — skew can break composed stacks.
-          - https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.4.0/standard-install.yaml
+          - -c
+          - |
+            set -eu
+            ctx="$1" want="$2"
+            have="$(kubectl --context "$ctx" get crd gateways.gateway.networking.k8s.io \
+              -o jsonpath='{.metadata.annotations.gateway\.networking\.k8s\.io/bundle-version}' 2>/dev/null || true)"
+            have="${have#v}"
+            if [ -n "$have" ] && [ "$have" != "$want" ] &&
+               [ "$(printf '%s\n%s\n' "$have" "$want" | sort -V | tail -1)" = "$have" ]; then
+              # stdout, not stderr: helmfile's showlogs prints only the hook's stdout.
+              echo "WARNING: Gateway API v$have is already installed; keeping it. Gloo Gateway is"
+              echo "         built against v$want, so this combination is outside its support matrix."
+              exit 0
+            fi
+            kubectl --context "$ctx" apply --server-side -f \
+              "https://github.com/kubernetes-sigs/gateway-api/releases/download/v$want/standard-install.yaml"
+          - _
+          - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
+          - "{{ .Values.gloo_gateway_gateway_api_version }}"
     values:
 {{ if eq .Environment.Name "enterprise" }}
       # gloo-ee nests config under the `gloo` key; license_key is top-level.
