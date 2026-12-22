@@ -1,0 +1,50 @@
+# The GatewayClass's rate limiter uses the external Redis: TLS, password from a Secret, the CA
+# to verify the server. Both Secrets must be in kgateway-system, the extensions' namespace
+# (10-redis.sh copies them there). extCache is off, so the class runs no Redis pod of its own;
+# extauth and WAF are off because this bundle doesn't use them. Shared extensions take settings
+# only from the parameters the GatewayClass references (see the kgw-extauth-opa bundle).
+#
+# For ElastiCache with IAM auth, redis.auth.aws (clusterName or serverlessCacheName, region,
+# userName) replaces secretRef. For a cluster-mode Redis, set clustered: true.
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayParameters
+metadata:
+  name: kgwrl-extensions
+  namespace: kgateway-system
+  labels: {solomog.io/bundle: kgw-ratelimit-redis}
+spec:
+  kube:
+    sharedExtensions:
+      extCache:
+        enabled: false
+      extauth:
+        enabled: false
+      waf:
+        enabled: false
+      ratelimiter:
+        replicas: 2
+        resources:
+          requests: {cpu: 100m, memory: 64Mi}
+        podDisruptionBudget:
+          spec: {minAvailable: 1}
+        redis:
+          address: kgwrl-redis.kgwrl.svc:6379
+          socketType: tls
+          auth:
+            secretRef: {name: kgwrl-redis-auth, passwordKey: password, usernameKey: username}
+          certs:
+            caCertSecretRef: {name: kgwrl-redis-ca}
+            caCertKey: ca.crt
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: kgwrl
+  labels: {solomog.io/bundle: kgw-ratelimit-redis}
+spec:
+  controllerName: solo.io/enterprise-kgateway
+  parametersRef:
+    group: enterprisekgateway.solo.io
+    kind: EnterpriseKgatewayParameters
+    name: kgwrl-extensions
+    namespace: kgateway-system

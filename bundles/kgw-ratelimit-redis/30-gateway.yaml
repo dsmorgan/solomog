@@ -1,0 +1,56 @@
+# Gateway, echo backend, and a curl client. Requests carry X-Kgwrl-Client, the rate-limit key.
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayParameters
+metadata: {name: kgwrl-proxy, namespace: kgwrl, labels: {solomog.io/bundle: kgw-ratelimit-redis}}
+spec:
+  kube:
+    envoyContainer:
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: kgwrl, namespace: kgwrl, labels: {solomog.io/bundle: kgw-ratelimit-redis}}
+spec:
+  gatewayClassName: kgwrl
+  infrastructure:
+    parametersRef: {group: enterprisekgateway.solo.io, kind: EnterpriseKgatewayParameters, name: kgwrl-proxy}
+  listeners:
+    - {name: http, port: 8080, protocol: HTTP, allowedRoutes: {namespaces: {from: Same}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kgwrl-echo, namespace: kgwrl, labels: {solomog.io/bundle: kgw-ratelimit-redis}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kgwrl-echo}}
+  template:
+    metadata: {labels: {app: kgwrl-echo}}
+    spec:
+      containers:
+        - name: echo
+          image: hashicorp/http-echo:1.0.0
+          args: ["-listen=:5678", "-text=kgwrl-canary-ok"]
+          resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: kgwrl-echo, namespace: kgwrl, labels: {solomog.io/bundle: kgw-ratelimit-redis}}
+spec:
+  selector: {app: kgwrl-echo}
+  ports: [{name: http, port: 5678, targetPort: 5678}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kgwrl-client, namespace: kgwrl, labels: {solomog.io/bundle: kgw-ratelimit-redis}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kgwrl-client}}
+  template:
+    metadata: {labels: {app: kgwrl-client}}
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.11.1
+          command: ["sleep", "infinity"]
+          resources: {requests: {cpu: 10m, memory: 16Mi}}
