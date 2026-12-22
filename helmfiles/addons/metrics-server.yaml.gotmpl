@@ -1,0 +1,32 @@
+# Add-on: metrics-server, the Kubernetes resource metrics API (metrics.k8s.io).
+#
+# HorizontalPodAutoscalers on CPU or memory read it, as does `kubectl top`. vind clusters have
+# none, so an HPA there shows `cpu: <unknown>` and never scales. Installed by
+# scripts/install-metrics-server.sh, which skips clusters that already serve the API.
+#
+# Env:
+#   METRICS_SERVER_INSECURE_TLS  true → pass --kubelet-insecure-tls. The script sets it for vind,
+#                                whose kubelet serving certificates aren't signed by the cluster CA.
+#
+# Edition-agnostic (OSS chart).
+
+bases:
+  - ../commons.yaml
+
+---
+
+repositories:
+  - name: metrics-server
+    url: "{{ .Values.helm_repo_metrics_server }}"
+
+releases:
+  - name: metrics-server
+    namespace: kube-system
+    chart: metrics-server/metrics-server
+    version: "{{ .Values.metrics_server_version }}"
+    wait: true
+{{- if eq (env "METRICS_SERVER_INSECURE_TLS") "true" }}
+    values:
+      - args:
+          - --kubelet-insecure-tls
+{{- end }}

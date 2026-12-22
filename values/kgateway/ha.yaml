@@ -1,0 +1,27 @@
+# kgateway controller in a production shape, layered by KGATEWAY_HA=true.
+#
+# Two replicas (leader election picks one writer; the other serves xDS and takes over),
+# a PodDisruptionBudget so a node drain keeps one, a surge-only rollout, and a soft spread
+# across nodes (ScheduleAnyway, so a one-node vind still schedules both).
+#
+# This shapes the control plane only. The proxy's replicas, HPA, PDB and resources live on the
+# Gateway's parameters object (EnterpriseKgatewayParameters / GatewayParameters), set by a bundle.
+
+controller:
+  replicaCount: 2
+  podDisruptionBudget:
+    minAvailable: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        # Labels both charts put on controller pods (app.kubernetes.io/name differs by edition).
+        matchLabels:
+          kgateway: kgateway
+          app.kubernetes.io/instance: kgateway

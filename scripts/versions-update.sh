@@ -81,6 +81,7 @@ printf "  %-32s %s\n" "GLOO_GATEWAY_GATEWAY_API_VERSION" "${GLOO_GATEWAY_GATEWAY
 printf "  %-32s %s\n" "GLOO_EDGE_VERSION" "${GLOO_EDGE_VERSION:-?}"
 printf "  %-32s %s\n" "GLOO_EDGE_COMMUNITY_VERSION" "${GLOO_EDGE_COMMUNITY_VERSION:-?}"
 printf "  %-32s %s\n" "KAGENT_VERSION" "${KAGENT_VERSION:-?}"
+printf "  %-32s %s\n" "METRICS_SERVER_VERSION" "${METRICS_SERVER_VERSION:-?}"
 printf "  %-32s %s\n" "MANAGEMENT_VERSION" "${MANAGEMENT_VERSION:-?}"
 printf "  %-32s %s  (enterprise-kgateway OCI — SEFK portal charts)\n" \
   "PORTAL_VERSION" "${PORTAL_VERSION:-?}"

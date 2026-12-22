@@ -296,6 +296,7 @@ tasks:
         KGATEWAY_SKIP_SHARED_CRDS  true when agentgateway already owns the shared ext-auth /
                          rate-limit / WAF CRDs. CLI-only, default false. Only helps the
                          agentgateway-first order — one run installs kgateway first.
+        KGATEWAY_HA / KGATEWAY_VALUES   kgateway knobs; see `solomog help kgateway`.
         GLOO_EDGE_EXTAUTH / GLOO_EDGE_VALUES   gloo-edge knobs; see `solomog help gloo-edge`.
         KAGENT_PROVIDER   openAI | anthropic | ollama (kagent only)  default openAI
         KAGENT_MODEL      optional model override                   default chart value
@@ -329,6 +330,8 @@ tasks:
       # CLI-only for the same reason (see the kgateway task).
       KGATEWAY_ELS_CRD: '{{.KGATEWAY_ELS_CRD | default "false"}}'
       KGATEWAY_SKIP_SHARED_CRDS: '{{.KGATEWAY_SKIP_SHARED_CRDS | default "false"}}'
+      KGATEWAY_HA: '{{.KGATEWAY_HA | default "false"}}'
+      KGATEWAY_VALUES: '{{.KGATEWAY_VALUES | default ""}}'
       # CLI-only (see the gloo-edge task).
       GLOO_EDGE_EXTAUTH: '{{.GLOO_EDGE_EXTAUTH | default ""}}'
       GLOO_EDGE_VALUES: '{{.GLOO_EDGE_VALUES | default ""}}'
@@ -654,11 +657,18 @@ tasks:
                            cluster: skips the ext-auth / rate-limit / WAF CRDs, which both
                            products' crds charts ship and Helm therefore refuses to
                            re-own. Enterprise only. CLI-only, default false.
+        KGATEWAY_HA        true for a production-shaped controller: 2 replicas, a PDB,
+                           surge-only rollout, soft node spread (values/kgateway/ha.yaml).
+                           Shapes the control plane only; the proxy's HPA, PDB and resources
+                           live on the Gateway's parameters object. CLI-only, default false.
+        KGATEWAY_VALUES    one more Helm values file, layered last: absolute, or relative to
+                           the repo. CLI-only, default none.
 
       See `solomog help stack` for the full product-install reference.
 
       Examples:
         solomog kgateway CLUSTER=aaa
+        solomog kgateway metrics-server CLUSTER=aaa KGATEWAY_HA=true
         solomog kgateway CLUSTER=aaa KGATEWAY_ELS_CRD=true
         solomog kgateway CLUSTER=aaa KGATEWAY_ELS_CRD=true KGATEWAY_SKIP_SHARED_CRDS=true
     vars:
@@ -671,6 +681,8 @@ tasks:
       # silently turn the CRD on for an unrelated cluster. Same rationale as TOKEN_EXCHANGE.
       KGATEWAY_ELS_CRD: '{{.KGATEWAY_ELS_CRD | default "false"}}'
       KGATEWAY_SKIP_SHARED_CRDS: '{{.KGATEWAY_SKIP_SHARED_CRDS | default "false"}}'
+      KGATEWAY_HA: '{{.KGATEWAY_HA | default "false"}}'
+      KGATEWAY_VALUES: '{{.KGATEWAY_VALUES | default ""}}'
 
   kgateway:with-istio:
     desc: "1 cluster · kgateway + Istio sidecar"
@@ -690,6 +702,8 @@ tasks:
     env:
       EDITION: '{{.EDITION}}'
       ISTIO_MODE: sidecar
+      KGATEWAY_HA: '{{.KGATEWAY_HA | default "false"}}'
+      KGATEWAY_VALUES: '{{.KGATEWAY_VALUES | default ""}}'
 
   # ─── Solo Portal (SEFK add-on; separate task) ──────────────────────────────
   # Developer portal controller. Own license (PORTAL_LICENSE_KEY). Requires
@@ -1088,6 +1102,33 @@ tasks:
       ROUTE: '{{.ROUTE | default "false"}}'
       GATEWAY: '{{.GATEWAY | default "agw"}}'
       GATEWAY_NS: '{{.GATEWAY_NS | default ""}}'  # empty → script default agentgateway-system
+
+  metrics-server:
+    desc: "metrics-server on CLUSTER (for HPAs and kubectl top)"
+    summary: |
+      Install metrics-server into kube-system so HorizontalPodAutoscalers on CPU or memory
+      can scale, and `kubectl top` works. vind clusters have none: an HPA there shows
+      `cpu: <unknown>` and never scales. OSS, edition-agnostic. Version: METRICS_SERVER_VERSION.
+
+      On vind it adds --kubelet-insecure-tls (vind's kubelet certificates aren't signed by the
+      cluster CA). A cluster that already serves the metrics API from something else, such as
+      the EKS or GKE add-on, is left alone.
+
+      Variables:
+        CLUSTER   cluster name (vind, or registered external)   REQUIRED — set CLUSTER (or CONTEXT)
+        CONTEXT   external kube context override               default ""
+
+      Examples:
+        solomog metrics-server CLUSTER=aaa
+        solomog kgateway metrics-server CLUSTER=aaa KGATEWAY_HA=true
+    vars:
+      CLUSTER: '{{.CLUSTER | default .CLUSTERS | default "" | splitList " " | first}}'
+    cmds:
+      - bash scripts/run.sh "Install metrics-server → {{.CLUSTER}}" bash scripts/install-metrics-server.sh
+    env:
+      CLUSTER: '{{.CLUSTER | default .CLUSTERS | default "" | splitList " " | first}}'
+      CONTEXT: '{{.CONTEXT | default ""}}'
+      EDITION: '{{.EDITION}}'
 
   # ─── Custom config bundles ────────────────────────────────────────────────
   # Apply a directory of bespoke manifests (customer repros) to a cluster, in

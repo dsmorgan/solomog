@@ -17,6 +17,8 @@ set -euo pipefail
 #                    doesn't learn this dynamically via xDS, so a restart is required —
 #                    see the agentgateway product module for the tokenExchange values
 #                    this gates. No-ops safely if the agw deployment doesn't exist yet.
+#   KGATEWAY_HA / KGATEWAY_VALUES — kgateway knobs; see helmfiles/products/kgateway.yaml.gotmpl.
+#                    A relative KGATEWAY_VALUES is made absolute against the repo here.
 #   GLOO_EDGE_EXTAUTH / GLOO_EDGE_VALUES — gloo-edge knobs; see helmfiles/products/gloo-edge.yaml.gotmpl.
 #                    A relative GLOO_EDGE_VALUES is made absolute against the repo here.
 #
@@ -88,6 +90,14 @@ requested() {
 if requested gloo-gateway && requested gloo-edge; then
   echo "Error: gloo-gateway and gloo-edge can't share a cluster (same chart, same namespace)." >&2
   exit 1
+fi
+if [[ -n "${KGATEWAY_VALUES:-}" ]]; then
+  [[ "$KGATEWAY_VALUES" = /* ]] || KGATEWAY_VALUES="$REPO_DIR/$KGATEWAY_VALUES"
+  if [[ ! -f "$KGATEWAY_VALUES" ]]; then
+    echo "Error: KGATEWAY_VALUES file not found: $KGATEWAY_VALUES" >&2
+    exit 1
+  fi
+  export KGATEWAY_VALUES
 fi
 if [[ -n "${GLOO_EDGE_VALUES:-}" ]]; then
   [[ "$GLOO_EDGE_VALUES" = /* ]] || GLOO_EDGE_VALUES="$REPO_DIR/$GLOO_EDGE_VALUES"

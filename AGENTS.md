@@ -46,6 +46,12 @@ These combine freely and are the core mental model:
      ns `kgateway-system`, license `licensing.licenseKey`) / upstream kgateway in community.
      Enterprise installs the Gateway API at `KGATEWAY_GATEWAY_API_VERSION` (1.6.1, the top of
      2.3's validated range), server-side, never downgrading; community uses `GATEWAY_API_VERSION`.
+     `KGATEWAY_HA=true` layers `values/kgateway/ha.yaml` (controller: 2 replicas, PDB, surge-only
+     rollout, soft node spread on the labels both charts share); `KGATEWAY_VALUES` adds a values file
+     last. Proxy shape (replicas, HPA, PDB, resources, Envoy `env`/`extraArgs`) is on the Gateway's
+     `EnterpriseKgatewayParameters` `spec.kube`, not Helm. Verified on 2.3.13: with an HPA set the
+     deployer doesn't own `replicas`, so a reconcile never resets a scaled-out proxy; both controller
+     replicas serve xDS, so a leader loss delays only status writes.
      From 2.3.9 (Envoy 1.38.9-patch1) the proxy sizes Envoy workers to its CPU limit when
      `--concurrency` is unset; `ENVOY_CGROUP_CPU_DETECTION=false` restores one per node core.
      CLI-only: `KGATEWAY_ELS_CRD=true` also installs the `EnterpriseListenerSet` CRD (chart
@@ -436,6 +442,10 @@ module so it can coordinate one Helm release across products:
   the PodMonitor by a minute, so a check in that window looks like a missing pool.
   install-monitoring.sh applies the monitor, so a later `solomog agentgateway`
   sync leaves it in place. The control plane's `:9092` port is not scraped.
+- **`metrics-server`** — the metrics.k8s.io API (chart `METRICS_SERVER_VERSION`), ns `kube-system`.
+  vind has none, so an HPA there shows `cpu: <unknown>` and never scales. The script adds
+  `--kubelet-insecure-tls` on vind only, and leaves a cluster alone when something else (the EKS
+  or GKE add-on) already serves the API.
 
 ### Host-based routing for UIs (vs path-based for apps)
 Apps route **by path** on the shared gateway host (`/openai`, `/httpbin`) — covered by expose's

@@ -17,6 +17,7 @@ gateway_api_version: "{{ env "GATEWAY_API_VERSION" | default "1.5.0" }}"
 management_version:     "{{ env "MANAGEMENT_VERSION" }}"
 portal_version:         "{{ env "PORTAL_VERSION" }}"
 kube_prom_stack_version: "{{ env "KUBE_PROM_STACK_VERSION" }}"
+metrics_server_version: "{{ env "METRICS_SERVER_VERSION" }}"
 
 # Cluster-specific Istio version overrides (used by multi-3 scenarios).
 # Fall back to istio_version when the env var is not set.
@@ -33,6 +34,8 @@ helm_repo_istio:        "https://istio-release.storage.googleapis.com/charts"
 helm_repo_cert_manager: "https://charts.jetstack.io"
 # Monitoring stack is OSS and edition-agnostic (used by `solomog monitoring`).
 helm_repo_prometheus_community: "https://prometheus-community.github.io/helm-charts"
+# metrics-server add-on (OSS, edition-agnostic).
+helm_repo_metrics_server: "https://kubernetes-sigs.github.io/metrics-server/"
 
 # Per-product license keys. A product-specific key wins; otherwise it falls
 # back to SOLO_LICENSE_KEY so a single key can cover every product.

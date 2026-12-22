@@ -313,6 +313,13 @@ Enterprise agentgateway accepts two CLI-only install flags (never put them in
 kgateway has `KGATEWAY_ELS_CRD` and `KGATEWAY_SKIP_SHARED_CRDS` for the same
 reason (`solomog help kgateway`).
 
+For a production-shaped kgateway control plane, add `KGATEWAY_HA=true`: two
+controller replicas, a PodDisruptionBudget, a surge-only rollout, and a soft
+spread across nodes. `KGATEWAY_VALUES=<file>` layers one more values file last.
+The proxy's replicas, HPA, PDB and resources are set on the Gateway's parameters
+object, not in Helm, so a bundle carries them. An HPA on CPU needs
+`solomog metrics-server` on vind.
+
 Kagent defaults to `KAGENT_PROVIDER=openAI` and reads `OPENAI_API_KEY`; use
 `anthropic` with `CLAUDE_API_KEY`, or `ollama` with no API key. Both editions
 install a bundled PostgreSQL suitable for short PoVs. The install summary prints
@@ -444,6 +451,9 @@ solomog expose apply BUNDLE=portal-httpbin PRODUCT=kgateway CLUSTER=a1
 # PodMonitor + dashboard when agentgateway is detected on the cluster
 solomog monitoring expose ROUTE=true CLUSTER=a1
 #   → Grafana at  https://grafana.agw.a1.test/   (admin / prom-operator)
+
+# metrics-server — the resource metrics API that HPAs and `kubectl top` read
+solomog metrics-server CLUSTER=a1
 ```
 
 - **`agentgateway:ui`** installs agentgateway and enables its UI integration on

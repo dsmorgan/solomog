@@ -1,9 +1,6 @@
-# kgateway / Gloo Gateway values.
-# TODO: tune these for your environment after first install.
-# Ref: https://docs.solo.io/gateway/latest/reference/helm/
-
-# Use a single-replica deployment for local testing
-replicaCount: 1
+# kgateway values, layered first for both editions.
+# Ref: https://docs.solo.io/kgateway/2.3.x/reference/helm/
+# Top-level `resources` is the chart's default for the controller container.
 
 resources:
   requests:

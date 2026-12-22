@@ -42,6 +42,7 @@ prefix	gloo-mesh	products
 prefix	kagent	products
 prefix	portal	products
 prefix	monitoring	products
+prefix	metrics-server	products
 prefix	istio	istio
 prefix	net	istio
 prefix	expose	apps

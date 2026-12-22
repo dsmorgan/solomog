@@ -16,6 +16,10 @@
 # Env:
 #   KGATEWAY_ELS_CRD   true → also install the EnterpriseListenerSet CRD (chart default is
 #                      false). Enterprise only, CLI-only. See the crds release below.
+#   KGATEWAY_HA        true → layer values/kgateway/ha.yaml: controller at 2 replicas with a PDB,
+#                      surge-only rollout and a soft node spread. Both editions, CLI-only.
+#   KGATEWAY_VALUES    absolute path to one more values file, layered last (stack.sh resolves a
+#                      relative path against the repo). Bundles use it for tuning. CLI-only.
 #   KGATEWAY_SKIP_SHARED_CRDS  true → don't install the ext-auth / rate-limit / WAF CRDs
 #                      because another Solo chart (agentgateway) already owns them. Required
 #                      when co-installing with agentgateway. Enterprise only, CLI-only.
@@ -119,7 +123,13 @@ releases:
       - kgateway-system/kgateway-crds
     values:
       - ../../values/kgateway/values.yaml
+{{- if eq (env "KGATEWAY_HA") "true" }}
+      - ../../values/kgateway/ha.yaml
+{{- end }}
 {{ if eq .Environment.Name "enterprise" }}
       - licensing:
           licenseKey: "{{ .Values.kgateway_license_key }}"
 {{ end }}
+{{- with env "KGATEWAY_VALUES" }}
+      - {{ . }}
+{{- end }}

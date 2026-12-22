@@ -161,6 +161,9 @@ explain_product_kgateway() {
     echo "# Docs: https://docs.solo.io/kgateway/2.3.x/install/helm/"
     [ "${KGATEWAY_ELS_CRD:-false}" = "true" ] && \
       echo "# KGATEWAY_ELS_CRD=true — also set installEnterpriseListenerSetCRD=true on the CRDs chart."
+    [ "${KGATEWAY_HA:-false}" = "true" ] && \
+      echo "# KGATEWAY_HA=true — add -f values/kgateway/ha.yaml (controller: 2 replicas, PDB, spread)."
+    [ -n "${KGATEWAY_VALUES:-}" ] && echo "# KGATEWAY_VALUES — add -f ${KGATEWAY_VALUES} last."
     [ "${KGATEWAY_SKIP_SHARED_CRDS:-false}" = "true" ] && \
       echo "# KGATEWAY_SKIP_SHARED_CRDS=true — skip ext-auth / rate-limit / WAF CRDs (agentgateway already owns them)."
     explain_helm_oci kgateway-crds \
