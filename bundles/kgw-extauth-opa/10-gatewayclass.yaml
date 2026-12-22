@@ -1,0 +1,46 @@
+# A dedicated GatewayClass whose parameters shape the shared extensions it runs: extauth and the
+# rate limiter at two replicas each, with CPU requests and PodDisruptionBudgets.
+#
+# Shared extensions (ext-auth-service, rate-limiter, ext-cache Redis, waf-server) run once per
+# GatewayClass, in kgateway-system, and take their settings only from the parameters the
+# GatewayClass references. The same sharedExtensions block on a Gateway's own parameters is
+# ignored without an error. The chart's gatewayClassParametersRefs value can't do this either:
+# it takes only the open-source GatewayParameters kind.
+#
+# The extauth CPU request matters: an extauth pod with no request gets the lowest CPU weight on a
+# busy node, and its OPA evaluations miss Envoy's 200 ms ext_authz timeout (tests/30 shows what
+# that looks like).
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayParameters
+metadata:
+  name: kgwopa-extensions
+  namespace: kgateway-system
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  kube:
+    sharedExtensions:
+      extauth:
+        replicas: 2
+        resources:
+          requests: {cpu: 250m, memory: 128Mi}
+        podDisruptionBudget:
+          spec: {minAvailable: 1}
+      ratelimiter:
+        replicas: 2
+        resources:
+          requests: {cpu: 100m, memory: 64Mi}
+        podDisruptionBudget:
+          spec: {minAvailable: 1}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  controllerName: solo.io/enterprise-kgateway
+  parametersRef:
+    group: enterprisekgateway.solo.io
+    kind: EnterpriseKgatewayParameters
+    name: kgwopa-extensions
+    namespace: kgateway-system

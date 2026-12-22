@@ -1,0 +1,79 @@
+# The Gateway, in the production shape: an HPA on CPU (2 to 4 proxies; needs metrics-server), a
+# PodDisruptionBudget, a CPU request so utilization means something, and a topology spread.
+# These come from the Gateway's own parameters; the extensions come from the GatewayClass
+# (10-gatewayclass.yaml). The two combine.
+#
+# The 2-CPU limit means Envoy runs 2 worker threads on kgateway 2.3.9 and later, which size
+# workers to the container's CPU limit. Set envoyContainer.env ENVOY_CGROUP_CPU_DETECTION=false,
+# or extraArgs --concurrency, to choose another count.
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayParameters
+metadata:
+  name: kgwopa-proxy
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  kube:
+    horizontalPodAutoscaler:
+      spec:
+        minReplicas: 2
+        maxReplicas: 4
+        metrics:
+          - type: Resource
+            resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+    podDisruptionBudget:
+      spec: {minAvailable: 1}
+    envoyContainer:
+      resources:
+        requests: {cpu: 250m, memory: 128Mi}
+        limits: {cpu: "2", memory: 1Gi}
+    podTemplate:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: {gateway.networking.k8s.io/gateway-name: kgwopa}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: kgwopa
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  gatewayClassName: kgwopa
+  infrastructure:
+    parametersRef: {group: enterprisekgateway.solo.io, kind: EnterpriseKgatewayParameters, name: kgwopa-proxy}
+  listeners:
+    - name: http
+      port: 8080
+      protocol: HTTP
+      allowedRoutes: {namespaces: {from: Same}}
+---
+# A JSON access log on stdout. test_id comes from the X-Kgwopa-Test header each test sets, so a
+# test can find its own line. response_code_details tells the two kinds of 403 apart:
+# ext_authz_denied (the policy said no) and ext_authz_error (extauth didn't answer in time).
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: ListenerPolicy
+metadata:
+  name: kgwopa-access-log
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: kgwopa}
+  default:
+    httpSettings:
+      accessLog:
+        - fileSink:
+            path: /dev/stdout
+            jsonFormat:
+              start_time: "%START_TIME%"
+              method: "%REQ(:METHOD)%"
+              path: "%REQ(:PATH)%"
+              response_code: "%RESPONSE_CODE%"
+              response_code_details: "%RESPONSE_CODE_DETAILS%"
+              response_flags: "%RESPONSE_FLAGS%"
+              duration: "%DURATION%"
+              x_forwarded_for: "%REQ(X-FORWARDED-FOR)%"
+              test_id: "%REQ(X-KGWOPA-TEST)%"

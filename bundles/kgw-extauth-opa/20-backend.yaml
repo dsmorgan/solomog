@@ -1,0 +1,53 @@
+# An echo backend that returns a canary string, plus a curl client pod. Tests send requests
+# from the client pod to the Gateway's Service and set X-Forwarded-For themselves, the way a
+# cloud load balancer in front of the gateway would.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kgwopa-echo
+  namespace: kgwopa
+  labels: {app: kgwopa-echo, solomog.io/bundle: kgw-extauth-opa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kgwopa-echo}}
+  template:
+    metadata:
+      labels: {app: kgwopa-echo}
+    spec:
+      containers:
+        - name: echo
+          image: hashicorp/http-echo:1.0.0
+          args: ["-listen=:5678", "-text=kgwopa-canary-ok"]
+          ports: [{containerPort: 5678}]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kgwopa-echo
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  selector: {app: kgwopa-echo}
+  ports: [{name: http, port: 5678, targetPort: 5678}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kgwopa-client
+  namespace: kgwopa
+  labels: {app: kgwopa-client, solomog.io/bundle: kgw-extauth-opa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kgwopa-client}}
+  template:
+    metadata:
+      labels: {app: kgwopa-client}
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.11.1
+          command: ["sleep", "infinity"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}

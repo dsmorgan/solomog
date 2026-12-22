@@ -1,0 +1,34 @@
+# Global rate limiting through the GatewayClass's shared rate limiter: 5 requests a minute per
+# value of the X-Kgwopa-Client header, on /limited only. Keying on a header gives each test run
+# its own bucket, so a rerun inside the minute still starts from zero. In production the key is
+# usually a client identity (a JWT claim, an API key, or the client address).
+#
+# Requests without the header aren't counted: Envoy skips a descriptor whose header is missing.
+# Rate limiting fails open by default: if the rate limiter is down, requests pass.
+apiVersion: ratelimit.solo.io/v1alpha1
+kind: RateLimitConfig
+metadata:
+  name: kgwopa-limited
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  raw:
+    descriptors:
+      - key: kgwopa-client
+        rateLimit: {requestsPerUnit: 5, unit: MINUTE}
+    rateLimits:
+      - actions:
+          - requestHeaders: {headerName: X-Kgwopa-Client, descriptorKey: kgwopa-client}
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata:
+  name: kgwopa-limited
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: kgwopa-limited}
+  entRateLimit:
+    global:
+      rateLimitConfigRefs: [{name: kgwopa-limited, namespace: kgwopa}]

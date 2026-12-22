@@ -1,0 +1,31 @@
+# Every path goes to the echo backend; extauth decides who gets there. /limited has its own
+# route so the rate limit (70-ratelimit.yaml) attaches to it alone.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kgwopa-app
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  parentRefs: [{name: kgwopa}]
+  hostnames: [kgwopa.test]
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /app}
+        - path: {type: PathPrefix, value: /public}
+        - path: {type: PathPrefix, value: /slow}
+      backendRefs: [{name: kgwopa-echo, port: 5678}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kgwopa-limited
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  parentRefs: [{name: kgwopa}]
+  hostnames: [kgwopa.test]
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /limited}
+      backendRefs: [{name: kgwopa-echo, port: 5678}]

@@ -1,0 +1,31 @@
+# The AuthConfig (extauth.solo.io/v1 on kgateway; Gloo Edge used enterprise.gloo.solo.io) and
+# the policy that attaches it to every route on the Gateway. With no extensionRef, entExtAuth
+# uses the GatewayClass's shared extauth.
+#
+# Extauth fails closed: when it can't answer within 200 ms, Envoy returns 403. To change the
+# timeout or fail open, define a GatewayExtension (extAuth.grpcService.requestTimeout,
+# statusOnError, failOpen) and reference it with entExtAuth.extensionRef.
+apiVersion: extauth.solo.io/v1
+kind: AuthConfig
+metadata:
+  name: kgwopa
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  configs:
+    - opaAuth:
+        modules:
+          - {name: kgwopa-policy, namespace: kgwopa}
+        query: "data.kgwopa.allow == true"
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata:
+  name: kgwopa-extauth
+  namespace: kgwopa
+  labels: {solomog.io/bundle: kgw-extauth-opa}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: kgwopa}
+  entExtAuth:
+    authConfigRef: {name: kgwopa, namespace: kgwopa}
