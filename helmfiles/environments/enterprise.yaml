@@ -29,6 +29,11 @@ helm_repo_kgateway: "us-docker.pkg.dev/solo-public/enterprise-kgateway/charts"
 # Verified: https://docs.solo.io/gateway/1.21.x/quickstart/
 helm_repo_gloo_gateway: "https://storage.googleapis.com/gloo-ee-helm"
 
+# Gloo Edge Enterprise — the same gloo-ee chart, installed in classic Edge mode.
+# Chart: glooe/gloo-ee. Namespace: gloo-system. Release: gloo.
+# Verified 2026-12-21: 1.22.9 on vind.
+helm_repo_gloo_edge: "https://storage.googleapis.com/gloo-ee-helm"
+
 # Enterprise agentgateway — OCI registry (CalVer default in versions.env).
 # Charts: enterprise-agentgateway-crds, enterprise-agentgateway. Namespace: agentgateway-system.
 # Verified: https://docs.solo.io/agentgateway/2.3.x/install/helm/

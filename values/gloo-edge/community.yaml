@@ -1,0 +1,9 @@
+# Gloo Edge open source (gloo/gloo) in classic Edge mode. Top-level keys: this chart doesn't
+# nest under `gloo:` the way gloo-ee does.
+kubeGateway:
+  enabled: false
+gloo:
+  disableLeaderElection: true
+gatewayProxies:
+  gatewayProxy:
+    disabled: false

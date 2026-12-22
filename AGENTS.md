@@ -35,7 +35,7 @@ including vcluster, copies `.env.example` to `.env` when absent, and symlinks
 
 These combine freely and are the core mental model:
 
-1. **Product** — `istio`, `gloo-mesh`, `kgateway`, `gloo-gateway`, `agentgateway`, `kagent`.
+1. **Product** — `istio`, `gloo-mesh`, `kgateway`, `gloo-gateway`, `gloo-edge`, `agentgateway`, `kagent`.
    One self-contained helmfile module each in [helmfiles/products/](helmfiles/products/).
    - `istio` = **enterprise**: Solo managed Istio via the **Gloo Operator**
      (`gloo-operator` OCI chart, ns `gloo-mesh`, license `manager.env.SOLO_ISTIO_LICENSE_KEY`)
@@ -51,6 +51,21 @@ These combine freely and are the core mental model:
      already on the cluster, then kgateway).
    - `gloo-gateway` = **Gloo Gateway** (gloo-ee/gloo 1.21.x, classic Helm repos, ns `gloo-system`,
      license top-level `license_key`). A *different product* from kgateway — do not merge them.
+     Pins `GLOO_GATEWAY_VERSION` / `GLOO_GATEWAY_COMMUNITY_VERSION` (OSS patch numbers differ) and
+     `GLOO_GATEWAY_GATEWAY_API_VERSION` (1.4.0: the Gateway API Gloo Gateway 1.21 is built against,
+     not the repo-wide `GATEWAY_API_VERSION`). Its presync hook applies those CRDs server-side but
+     never downgrades: a newer Gateway API from an earlier product stays, with a warning.
+   - `gloo-edge` = **Gloo Edge**: the same gloo-ee/gloo chart in classic Edge mode (gateway-proxy
+     Envoy; Gateway / VirtualService / AuthConfig API), release `gloo` in `gloo-system`. Own pins
+     `GLOO_EDGE_VERSION` / `GLOO_EDGE_COMMUNITY_VERSION` (track the latest patch: CVE fixes).
+     License `GLOO_EDGE_LICENSE_KEY` → `GLOO_GATEWAY_LICENSE_KEY` → `SOLO_LICENSE_KEY`. Can't share
+     a cluster with `gloo-gateway`; `stack.sh` refuses both, in one run or across runs.
+     CLI-only: `GLOO_EDGE_EXTAUTH=standalone|sidecar|off` (enterprise; sidecar sets both
+     `envoySidecar` and `standaloneDeployment: false`, since the chart default wins otherwise) and
+     `GLOO_EDGE_VALUES=<file>` (one more values file, layered last). Bundle hooks install it with
+     `gloo_edge_sync` from [scripts/lib/gloo-edge.sh](scripts/lib/gloo-edge.sh) and pass their
+     tuning as a values file; never a hook-local `helm install`. Gotcha: in a values file, a key
+     with nothing under it (`extAuth:`, `deployment:`) is null, and Helm deletes the chart default.
    - `agentgateway` = **enterprise agentgateway** (CalVer OCI charts `enterprise-agentgateway[-crds]`,
      ns `agentgateway-system`, license `licensing.licenseKey`). Community uses a separate OSS line.
      CLI-only: `TOKEN_EXCHANGE=true` enables the OBO STS and restarts the `agw` dataplane
@@ -103,7 +118,7 @@ These combine freely and are the core mental model:
    (does not fail — the evaluation path stays usable on newer vind images).
 4. `gen-certs.sh` — only if `istio` or `gloo-mesh` is requested.
 5. For each product in **`CANONICAL_ORDER`** (`istio gloo-mesh kgateway
-   gloo-gateway agentgateway kagent`), if requested:
+   gloo-gateway gloo-edge agentgateway kagent`), if requested:
    - kagent: run `prepare-kagent.sh` first (provider + JWT/OIDC secrets)
    - `helmfile sync -f products/<p>.yaml.gotmpl -e $EDITION --kube-context $CTX`
    - enterprise agentgateway + `TOKEN_EXCHANGE=true`: restart the `agw` dataplane
@@ -329,6 +344,26 @@ also covers kagent and Agent Substrate):
   - **Large lists go to jq via `--slurpfile <(...)`, never `--argjson`.** On a real EKS cluster
     the Pods JSON alone is ~700KB and `--argjson` dies with `Argument list too long` (ARG_MAX).
     Pods are also pre-filtered to the ones drawn (gateway + worker pods).
+
+### Envoy proxies and load runs (`envoy`, `scripts/lib/load.sh`)
+
+- **`envoy`** ([scripts/envoy.sh](scripts/envoy.sh)) — read-only, through each Envoy's admin API.
+  Auto-discovers pods with a `gateway-proxy`, `kgateway-proxy` or `envoy` container (Istio sidecars
+  only with `POD`/`SELECTOR`, since every meshed pod has one) and skips terminating pods. Summary:
+  version, state, **workers** (`command_line_options.concurrency`), per-container CPU
+  request/limit and cgroup throttling, response classes, ext_authz ok/denied/error, overflows,
+  memory, listener and cluster counts. `VIEW=stats|server_info|clusters|listeners|config_dump`
+  passes through.
+- **[scripts/lib/load.sh](scripts/lib/load.sh)** — shared by `envoy` and bundle helpers:
+  `envoy_admin` (wget or curl in the container, Istio `pilot-agent`, then a port-forward for
+  distroless images; port 15000 for `istio-proxy`, else 19000), `envoy_stat_sum`,
+  `cgroup_cpu_stat` / `cgroup_cpu_sum`, `load_hog_start|stop` (a `cpu-hog` Deployment with a CPU
+  request and no limit, for node contention), `load_fortio_ensure` and `load_fortio_run` (one TSV
+  line: qps, codes, p50/p90/p99/max). Bundle helpers run by hand find it by walking up to
+  `scripts/lib`. bash 3.2-safe.
+- **Envoy worker count is version-dependent.** With no `--concurrency`, gloo-ee 1.21.x (Envoy 1.36)
+  and 1.22.6 (Envoy 1.38.7) start one worker per node core; 1.22.9 (Envoy 1.38.9) starts workers
+  to match the container's CPU limit (2 for a 2-CPU limit on a 16-core node). Check with `envoy`.
 
 ### Add-ons (shared UI, Portal & monitoring)
 Add-ons are a fourth thing alongside products/apps: cross-cutting helmfile modules

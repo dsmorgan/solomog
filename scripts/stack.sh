@@ -7,7 +7,7 @@ set -euo pipefail
 #
 # Products are installed in this fixed order regardless of argument order, so
 # dependencies resolve correctly (mesh before gateways):
-#     istio → gloo-mesh → kgateway → gloo-gateway → agentgateway → kagent
+#     istio → gloo-mesh → kgateway → gloo-gateway → gloo-edge → agentgateway → kagent
 #
 # Environment:
 #   EDITION          enterprise (default) | community   — passed through to helmfile
@@ -17,6 +17,8 @@ set -euo pipefail
 #                    doesn't learn this dynamically via xDS, so a restart is required —
 #                    see the agentgateway product module for the tokenExchange values
 #                    this gates. No-ops safely if the agw deployment doesn't exist yet.
+#   GLOO_EDGE_EXTAUTH / GLOO_EDGE_VALUES — gloo-edge knobs; see helmfiles/products/gloo-edge.yaml.gotmpl.
+#                    A relative GLOO_EDGE_VALUES is made absolute against the repo here.
 #
 # Usage: stack.sh <cluster-name> <product> [<product> ...]
 #   e.g. stack.sh cluster-one istio kgateway agentgateway
@@ -36,6 +38,7 @@ ns_for() {
     gloo-mesh)    echo "gloo-mesh" ;;
     kgateway)     echo "kgateway-system" ;;
     gloo-gateway) echo "gloo-system" ;;
+    gloo-edge)    echo "gloo-system" ;;
     agentgateway) echo "agentgateway-system" ;;
     kagent)       echo "kagent" ;;
     *)            echo "?" ;;
@@ -47,13 +50,13 @@ ns_for() {
 # product keyword, so treat that as "no cluster" and fail with the standard message rather than
 # silently using a product name as the cluster.
 case "${1:-}" in
-  ""|istio|gloo-mesh|kgateway|gloo-gateway|agentgateway|kagent)
+  ""|istio|gloo-mesh|kgateway|gloo-gateway|gloo-edge|agentgateway|kagent)
     solomog_require_cluster "" "this task (usage: solomog <product> CLUSTER=<name>)" ;;
 esac
 
 if [[ $# -lt 2 ]]; then
   echo "Usage: stack.sh <cluster-name> <product> [<product> ...]" >&2
-  echo "  products: istio gloo-mesh kgateway gloo-gateway agentgateway kagent" >&2
+  echo "  products: istio gloo-mesh kgateway gloo-gateway gloo-edge agentgateway kagent" >&2
   exit 1
 fi
 
@@ -62,7 +65,7 @@ REQUESTED=("$@")
 CTX="$(solomog_context "$CLUSTER")"
 
 # Canonical install order — append new products here as modules are added.
-CANONICAL_ORDER=(istio gloo-mesh kgateway gloo-gateway agentgateway kagent)
+CANONICAL_ORDER=(istio gloo-mesh kgateway gloo-gateway gloo-edge agentgateway kagent)
 
 # Validate every requested product has a module.
 for p in "${REQUESTED[@]}"; do
@@ -78,6 +81,22 @@ requested() {
   for p in "${REQUESTED[@]}"; do [[ "$p" == "$needle" ]] && return 0; done
   return 1
 }
+
+# Gloo Gateway and Gloo Edge install the same chart into gloo-system in different modes, so a
+# cluster holds one or the other. Catch both in one run here; an existing release is checked
+# after the cluster is reachable.
+if requested gloo-gateway && requested gloo-edge; then
+  echo "Error: gloo-gateway and gloo-edge can't share a cluster (same chart, same namespace)." >&2
+  exit 1
+fi
+if [[ -n "${GLOO_EDGE_VALUES:-}" ]]; then
+  [[ "$GLOO_EDGE_VALUES" = /* ]] || GLOO_EDGE_VALUES="$REPO_DIR/$GLOO_EDGE_VALUES"
+  if [[ ! -f "$GLOO_EDGE_VALUES" ]]; then
+    echo "Error: GLOO_EDGE_VALUES file not found: $GLOO_EDGE_VALUES" >&2
+    exit 1
+  fi
+  export GLOO_EDGE_VALUES
+fi
 
 # Enterprise kagent 0.5.x has a narrower documented production matrix than
 # solomog's general product pins. Standalone kagent remains a supported
@@ -133,6 +152,22 @@ if requested kagent && [[ "$EDITION" == "enterprise" ]]; then
       echo "         target ${CTX} reports ${server_version}." >&2
     fi
   fi
+fi
+
+# The other gloo-system product's release already on this cluster would collide on CRDs and
+# Deployments. The release names differ: gloo-gateway installs `gloo-gateway`, gloo-edge `gloo`.
+gloo_release_present() {
+  helm --kube-context "$CTX" status "$1" -n gloo-system >/dev/null 2>&1
+}
+if requested gloo-edge && gloo_release_present gloo-gateway; then
+  echo "Error: ${CTX} already has the gloo-gateway release in gloo-system; gloo-edge would collide." >&2
+  echo "       Use another cluster, or: helm --kube-context ${CTX} uninstall gloo-gateway -n gloo-system" >&2
+  exit 1
+fi
+if requested gloo-gateway && gloo_release_present gloo; then
+  echo "Error: ${CTX} already has the gloo (Gloo Edge) release in gloo-system; gloo-gateway would collide." >&2
+  echo "       Use another cluster, or: helm --kube-context ${CTX} uninstall gloo -n gloo-system" >&2
+  exit 1
 fi
 
 # 2. Generate shared Istio certs if any mesh product is in the stack

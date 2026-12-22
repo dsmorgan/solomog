@@ -1,0 +1,17 @@
+# OPA authorization run by extauth. The query must evaluate to true to allow the request.
+# Extauth builds the OPA input with check_request, http_request and state; this policy reads
+# input.http_request. options.fastInputConversion is left off (the default): with it on,
+# extauth drops check_request from the input, so policies that read input.check_request break.
+apiVersion: enterprise.gloo.solo.io/v1
+kind: AuthConfig
+metadata:
+  name: edgeopa
+  namespace: edgeopa
+  labels: {solomog.io/bundle: gloo-edge-extauth-opa}
+spec:
+  configs:
+    - opaAuth:
+        modules:
+          - name: edgeopa-policy
+            namespace: edgeopa
+        query: "data.edgeopa.allow == true"

@@ -64,7 +64,7 @@ Print a bash recipe of helm / kubectl / docker commands a customer would run
 for the rest of the command line. Does not execute anything.
 
 Recipes exist for:
-  products   stack, agentgateway, kgateway, kagent, gloo-gateway, gloo-mesh,
+  products   stack, agentgateway, kgateway, kagent, gloo-gateway, gloo-edge, gloo-mesh,
              istio:ambient:single, istio:sidecar:single, kgateway:with-istio,
              agentgateway:ui
   gateway    expose
@@ -151,7 +151,7 @@ explain_stub() {
 explain_dispatch() {
   local t="$1"
   case "$t" in
-    stack|agentgateway|kgateway|kagent|gloo-gateway|gloo-mesh|agentgateway:ui|kgateway:with-istio)
+    stack|agentgateway|kgateway|kagent|gloo-gateway|gloo-edge|gloo-mesh|agentgateway:ui|kgateway:with-istio)
       explain_task_products "$t" ;;
     istio:ambient:single)
       ISTIO_MODE=ambient

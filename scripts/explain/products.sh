@@ -2,10 +2,12 @@
 # Chart coordinates mirror helmfiles/environments/enterprise.yaml and
 # community.yaml.gotmpl — a static table, not a helmfile parse.
 
+# explain_gateway_api [version] — a product built against a specific Gateway API (Gloo Gateway)
+# passes its own version; the rest use GATEWAY_API_VERSION.
 explain_gateway_api() {
   [ "${EXPLAIN_GWAPI_DONE}" = 1 ] && return 0
   EXPLAIN_GWAPI_DONE=1
-  local ver="${GATEWAY_API_VERSION:-1.5.1}"
+  local ver="${1:-${GATEWAY_API_VERSION:-1.5.1}}"
   echo "# Gateway API CRDs (applied before the product charts)"
   echo "kubectl apply --server-side -f \\"
   echo "  https://github.com/kubernetes-sigs/gateway-api/releases/download/v${ver}/standard-install.yaml"
@@ -169,15 +171,38 @@ explain_product_kgateway() {
 }
 
 explain_product_gloo_gateway() {
-  explain_gateway_api
+  explain_gateway_api "${GLOO_GATEWAY_GATEWAY_API_VERSION:-1.4.0}"
   echo "# Docs: https://docs.solo.io/gateway/1.21.x/quickstart/"
   echo "# Distinct product from kgateway — different chart, namespace, and license path."
   if [ "$EDITION" = "community" ]; then
     explain_helm_repo gloo https://storage.googleapis.com/solo-public-helm \
-      gloo-gateway gloo/gloo "${GLOO_GATEWAY_VERSION}" gloo-system --wait
+      gloo-gateway gloo/gloo "${GLOO_GATEWAY_COMMUNITY_VERSION}" gloo-system --wait
   else
     explain_helm_repo glooe https://storage.googleapis.com/gloo-ee-helm \
       gloo-gateway glooe/gloo-ee "${GLOO_GATEWAY_VERSION}" gloo-system \
+      '--set license_key="$GLOO_GATEWAY_LICENSE_KEY"' \
+      --wait
+  fi
+}
+
+# Gloo Edge: the gloo-ee chart's defaults are already classic Edge mode (gateway-proxy on,
+# kubeGateway off), so the recipe only adds the license and the extauth layout.
+explain_product_gloo_edge() {
+  echo "# Docs: https://docs.solo.io/gloo-edge/latest/installation/enterprise/"
+  echo "# Same chart as Gloo Gateway, classic Edge mode. Can't share a cluster with gloo-gateway."
+  if [ "$EDITION" = "community" ]; then
+    explain_helm_repo gloo https://storage.googleapis.com/solo-public-helm \
+      gloo gloo/gloo "${GLOO_EDGE_COMMUNITY_VERSION}" gloo-system --wait
+  elif [ "${GLOO_EDGE_EXTAUTH:-}" = "sidecar" ]; then
+    explain_helm_repo glooe https://storage.googleapis.com/gloo-ee-helm \
+      gloo glooe/gloo-ee "${GLOO_EDGE_VERSION}" gloo-system \
+      '--set license_key="$GLOO_GATEWAY_LICENSE_KEY"' \
+      '--set global.extensions.extAuth.envoySidecar=true' \
+      '--set global.extensions.extAuth.standaloneDeployment=false' \
+      --wait
+  else
+    explain_helm_repo glooe https://storage.googleapis.com/gloo-ee-helm \
+      gloo glooe/gloo-ee "${GLOO_EDGE_VERSION}" gloo-system \
       '--set license_key="$GLOO_GATEWAY_LICENSE_KEY"' \
       --wait
   fi
@@ -259,6 +284,7 @@ explain_emit_products() {
       agentgateway) explain_product_agentgateway ;;
       kgateway)     explain_product_kgateway ;;
       gloo-gateway) explain_product_gloo_gateway ;;
+      gloo-edge)    explain_product_gloo_edge ;;
       gloo-mesh)    explain_product_gloo_mesh ;;
       kagent)       explain_product_kagent ;;
       *)            echo "# Unknown product '${p}'." ;;
@@ -269,7 +295,7 @@ explain_emit_products() {
 # Canonical install order — same as scripts/stack.sh.
 explain_canonical_order() {
   local wanted="$1" p out=""
-  for p in istio gloo-mesh kgateway gloo-gateway agentgateway kagent; do
+  for p in istio gloo-mesh kgateway gloo-gateway gloo-edge agentgateway kagent; do
     case " $wanted " in
       *" $p "*) out="${out}${out:+ }${p}" ;;
     esac
@@ -293,6 +319,7 @@ explain_task_products() {
     kgateway) products="kgateway" ;;
     kagent) products="kagent" ;;
     gloo-gateway) products="gloo-gateway" ;;
+    gloo-edge) products="gloo-edge" ;;
     gloo-mesh) products="gloo-mesh" ;;
     agentgateway:ui)
       products="agentgateway"

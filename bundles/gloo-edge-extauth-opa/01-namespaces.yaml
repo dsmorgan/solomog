@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gloo-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: edgeopa
+  labels:
+    solomog.io/bundle: gloo-edge-extauth-opa

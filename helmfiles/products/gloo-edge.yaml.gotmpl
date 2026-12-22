@@ -1,0 +1,74 @@
+# Product module: Gloo Edge — the gloo-ee chart in classic Edge mode: the gateway-proxy Envoy and
+# the Gateway / VirtualService / RouteTable / AuthConfig API. Same chart as Gloo Gateway
+# (products/gloo-gateway.yaml), which installs it in Kubernetes Gateway API mode instead, so the
+# two can't share a cluster (same namespace, same CRDs). Distinct from kgateway.
+#
+#   enterprise → glooe/gloo-ee   (repo https://storage.googleapis.com/gloo-ee-helm)
+#                license: top-level license_key
+#   community  → gloo/gloo       (repo https://storage.googleapis.com/solo-public-helm)
+#                no extauth or rate limiting
+#
+# Namespace: gloo-system. Release: gloo (the name the Gloo Edge docs and earlier bundles use).
+# License: gloo_edge_license_key (GLOO_EDGE_LICENSE_KEY, else GLOO_GATEWAY_LICENSE_KEY, else
+# SOLO_LICENSE_KEY). Version: GLOO_EDGE_VERSION / GLOO_EDGE_COMMUNITY_VERSION (versions.env).
+# Composed via: solomog stack CLUSTER=... PRODUCTS="gloo-edge"
+#
+# Env (CLI-only, set by the Taskfile; not in .env):
+#   GLOO_EDGE_EXTAUTH  standalone (chart default) | sidecar | off. Enterprise only. sidecar runs
+#                      extauth in the gateway-proxy pod over a Unix socket. The chart default
+#                      standaloneDeployment=true beats envoySidecar, so sidecar sets both.
+#   GLOO_EDGE_VALUES   absolute path to one more values file, layered last. Bundles use it
+#                      for replicas, resources, access logs and Envoy args. stack.sh makes a
+#                      relative path absolute against the solomog repo.
+#
+# No Gateway API CRDs: classic Edge mode doesn't use them.
+
+bases:
+  - ../commons.yaml
+
+---
+
+{{- $enterprise := eq .Environment.Name "enterprise" }}
+{{- $extauth := env "GLOO_EDGE_EXTAUTH" | default "standalone" }}
+{{- $extra := env "GLOO_EDGE_VALUES" }}
+{{- if not (has $extauth (list "standalone" "sidecar" "off")) }}
+{{- fail (printf "GLOO_EDGE_EXTAUTH=%q: use standalone, sidecar or off" $extauth) }}
+{{- end }}
+{{- if and (not $enterprise) (ne (env "GLOO_EDGE_EXTAUTH") "") }}
+{{- fail "GLOO_EDGE_EXTAUTH applies to EDITION=enterprise only (open-source Gloo Edge has no extauth)" }}
+{{- end }}
+
+repositories:
+{{- if $enterprise }}
+  - name: glooe
+    url: "{{ .Values.helm_repo_gloo_edge }}"
+{{- else }}
+  - name: gloo
+    url: "{{ .Values.helm_repo_gloo_edge }}"
+{{- end }}
+
+releases:
+  - name: gloo
+    namespace: gloo-system
+{{- if $enterprise }}
+    chart: glooe/gloo-ee
+{{- else }}
+    chart: gloo/gloo
+{{- end }}
+    version: "{{ .Values.gloo_edge_version }}"
+    wait: true
+    timeout: 600
+    values:
+      - ../../values/gloo-edge/{{ .Environment.Name }}.yaml
+{{- if $enterprise }}
+      - license_key: "{{ .Values.gloo_edge_license_key }}"
+        global:
+          extensions:
+            extAuth:
+              enabled: {{ ne $extauth "off" }}
+              envoySidecar: {{ eq $extauth "sidecar" }}
+              standaloneDeployment: {{ eq $extauth "standalone" }}
+{{- end }}
+{{- if $extra }}
+      - "{{ $extra }}"
+{{- end }}

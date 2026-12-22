@@ -16,7 +16,7 @@ group	setup	machine + versions	Setup — machine prerequisites and pinned versio
 group	cluster	list, create, destroy (vind, eks, vsphere)	Cluster — list, create, and destroy
 group	products	stack, agentgateway, kgateway, kagent, …	Products — install onto a cluster
 group	istio	single-cluster and multi-cluster mesh	Istio — single-cluster and multi-cluster mesh
-group	apps	expose, sample apps, routes, graph	Apps — gateway, samples, and inspect
+group	apps	expose, sample apps, routes, envoy, graph	Apps — gateway, samples, and inspect
 group	bundles	apply, test, export	Bundles — custom config
 group	creds	aws/gcp refresh, .env, agentcore	Creds — tokens, .env, and AgentCore
 group	standalone	no-cluster agentgateway in Docker	Standalone — agentgateway with no Kubernetes
@@ -37,6 +37,7 @@ prefix	stack	products
 prefix	kgateway	products
 prefix	agentgateway	products
 prefix	gloo-gateway	products
+prefix	gloo-edge	products
 prefix	gloo-mesh	products
 prefix	kagent	products
 prefix	portal	products
@@ -46,6 +47,7 @@ prefix	net	istio
 prefix	expose	apps
 prefix	apps	apps
 prefix	routes	apps
+prefix	envoy	apps
 prefix	graph	apps
 prefix	apply	bundles
 prefix	test	bundles
