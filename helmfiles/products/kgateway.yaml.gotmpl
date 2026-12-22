@@ -8,6 +8,8 @@
 #
 # NOTE: this is distinct from Gloo Gateway — see products/gloo-gateway.yaml.
 #
+# Versions: KGATEWAY_VERSION (enterprise), KGATEWAY_COMMUNITY_VERSION; Gateway API CRDs from
+# KGATEWAY_GATEWAY_API_VERSION (enterprise) or GATEWAY_API_VERSION (community).
 # License: kgateway_license_key (KGATEWAY_LICENSE_KEY or SOLO_LICENSE_KEY).
 # Composed via: solomog stack CLUSTER=... PRODUCTS="kgateway"
 #
@@ -76,17 +78,33 @@ releases:
         installWAFPolicyCRD: false
 {{- end }}
 {{- end }}
-    # kgateway implements the Gateway API — install its upstream CRDs first.
+    # kgateway implements the Gateway API: install its upstream CRDs first, at the version this
+    # kgateway line is validated against (KGATEWAY_GATEWAY_API_VERSION; community uses
+    # GATEWAY_API_VERSION). Never downgrade: if a newer bundle is already installed, keep it and warn.
     hooks:
       - events: ["presync"]
         showlogs: true
-        command: kubectl
+        command: bash
         args:
-          - "--context={{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
-          - apply
-          - --server-side
-          - -f
-          - "https://github.com/kubernetes-sigs/gateway-api/releases/download/v{{ .Values.gateway_api_version }}/standard-install.yaml"
+          - -c
+          - |
+            set -eu
+            ctx="$1" want="$2"
+            have="$(kubectl --context "$ctx" get crd gateways.gateway.networking.k8s.io \
+              -o jsonpath='{.metadata.annotations.gateway\.networking\.k8s\.io/bundle-version}' 2>/dev/null || true)"
+            have="${have#v}"
+            if [ -n "$have" ] && [ "$have" != "$want" ] &&
+               [ "$(printf '%s\n%s\n' "$have" "$want" | sort -V | tail -1)" = "$have" ]; then
+              # stdout, not stderr: helmfile's showlogs prints only the hook's stdout.
+              echo "WARNING: Gateway API v$have is already installed; keeping it. This kgateway line is"
+              echo "         validated against v$want, so this combination is outside its support matrix."
+              exit 0
+            fi
+            kubectl --context "$ctx" apply --server-side -f \
+              "https://github.com/kubernetes-sigs/gateway-api/releases/download/v$want/standard-install.yaml"
+          - _
+          - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
+          - "{{ .Values.kgateway_gateway_api_version }}"
 
   - name: kgateway
     namespace: kgateway-system

@@ -73,6 +73,7 @@ echo ""
 echo "Not checked by this task (manual pin / different registry):"
 printf "  %-32s %s  (enterprise OCI — not kgateway-dev GitHub latest)\n" \
   "KGATEWAY_VERSION" "${KGATEWAY_VERSION:-?}"
+printf "  %-32s %s\n" "KGATEWAY_GATEWAY_API_VERSION" "${KGATEWAY_GATEWAY_API_VERSION:-?}"
 printf "  %-32s %s\n" "GLOO_OPERATOR_VERSION" "${GLOO_OPERATOR_VERSION:-?}"
 printf "  %-32s %s\n" "GLOO_GATEWAY_VERSION" "${GLOO_GATEWAY_VERSION:-?}"
 printf "  %-32s %s\n" "GLOO_GATEWAY_COMMUNITY_VERSION" "${GLOO_GATEWAY_COMMUNITY_VERSION:-?}"

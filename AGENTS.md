@@ -44,6 +44,10 @@ These combine freely and are the core mental model:
      Istio Helm charts (base/istiod/+cni/ztunnel). Both apply Gateway API CRDs via a presync hook.
    - `kgateway` = **enterprise kgateway** (kgateway 2.3.x, OCI charts `enterprise-kgateway[-crds]`,
      ns `kgateway-system`, license `licensing.licenseKey`) / upstream kgateway in community.
+     Enterprise installs the Gateway API at `KGATEWAY_GATEWAY_API_VERSION` (1.6.1, the top of
+     2.3's validated range), server-side, never downgrading; community uses `GATEWAY_API_VERSION`.
+     From 2.3.9 (Envoy 1.38.9-patch1) the proxy sizes Envoy workers to its CPU limit when
+     `--concurrency` is unset; `ENVOY_CGROUP_CPU_DETECTION=false` restores one per node core.
      CLI-only: `KGATEWAY_ELS_CRD=true` also installs the `EnterpriseListenerSet` CRD (chart
      default is off); `KGATEWAY_SKIP_SHARED_CRDS=true` skips the ext-auth / rate-limit / WAF
      CRDs when agentgateway already owns them. `PRODUCTS="kgateway agentgateway"` in one run

@@ -8,6 +8,8 @@
 # Verified: https://kgateway.dev/docs/envoy/latest/quickstart/
 helm_repo_kgateway: "cr.kgateway.dev/kgateway-dev/charts"
 kgateway_version: "{{ env "KGATEWAY_COMMUNITY_VERSION" }}"
+# Community kgateway uses the shared Gateway API pin, not KGATEWAY_GATEWAY_API_VERSION.
+kgateway_gateway_api_version: "{{ env "GATEWAY_API_VERSION" | default "1.5.0" }}"
 
 # Gloo Gateway open source (1.21.x) — classic Helm repo.
 # Chart: gloo/gloo. Namespace: gloo-system.

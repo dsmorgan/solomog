@@ -87,8 +87,10 @@ envoy_stat_sum() {
 # cgroup_cpu_stat <ctx> <ns> <pod> <container> — the container's cgroup v2 cpu.stat, one
 # "key value" per line (usage_usec, nr_periods, nr_throttled, throttled_usec, ...). Empty when
 # the image has no shell or the node runs cgroup v1.
+# Shell builtins only: the kgateway proxy image has `sh` but no `cat`.
 cgroup_cpu_stat() {
-  kubectl --context "$1" -n "$2" exec "$3" -c "$4" -- sh -c 'cat /sys/fs/cgroup/cpu.stat' 2>/dev/null || true
+  kubectl --context "$1" -n "$2" exec "$3" -c "$4" -- \
+    sh -c 'while read -r l; do echo "$l"; done < /sys/fs/cgroup/cpu.stat' 2>/dev/null || true
 }
 
 # cgroup_cpu_sum <ctx> <ns> <selector> <container> <cpu.stat key> — one counter summed over pods.

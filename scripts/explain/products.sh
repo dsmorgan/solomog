@@ -144,7 +144,11 @@ explain_product_agentgateway() {
 }
 
 explain_product_kgateway() {
-  explain_gateway_api
+  if [ "$EDITION" = "community" ]; then
+    explain_gateway_api
+  else
+    explain_gateway_api "${KGATEWAY_GATEWAY_API_VERSION:-1.6.1}"
+  fi
   if [ "$EDITION" = "community" ]; then
     echo "# Docs: https://kgateway.dev/docs/envoy/latest/quickstart/"
     explain_helm_oci kgateway-crds \
