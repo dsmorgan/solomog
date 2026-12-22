@@ -41,25 +41,10 @@ releases:
         showlogs: true
         command: bash
         args:
-          - -c
-          - |
-            set -eu
-            ctx="$1" want="$2"
-            have="$(kubectl --context "$ctx" get crd gateways.gateway.networking.k8s.io \
-              -o jsonpath='{.metadata.annotations.gateway\.networking\.k8s\.io/bundle-version}' 2>/dev/null || true)"
-            have="${have#v}"
-            if [ -n "$have" ] && [ "$have" != "$want" ] &&
-               [ "$(printf '%s\n%s\n' "$have" "$want" | sort -V | tail -1)" = "$have" ]; then
-              # stdout, not stderr: helmfile's showlogs prints only the hook's stdout.
-              echo "WARNING: Gateway API v$have is already installed; keeping it. Gloo Gateway is"
-              echo "         built against v$want, so this combination is outside its support matrix."
-              exit 0
-            fi
-            kubectl --context "$ctx" apply --server-side -f \
-              "https://github.com/kubernetes-sigs/gateway-api/releases/download/v$want/standard-install.yaml"
-          - _
+          - ../../scripts/gateway-api-crds.sh
           - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
           - "{{ .Values.gloo_gateway_gateway_api_version }}"
+          - "Gloo Gateway"
     values:
 {{ if eq .Environment.Name "enterprise" }}
       # gloo-ee nests config under the `gloo` key; license_key is top-level.

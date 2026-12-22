@@ -320,6 +320,17 @@ The proxy's replicas, HPA, PDB and resources are set on the Gateway's parameters
 object, not in Helm, so a bundle carries them. An HPA on CPU needs
 `solomog metrics-server` on vind.
 
+`solomog kgateway:with-istio` puts kgateway's proxies in an Istio sidecar mesh:
+the controller adds `istio-proxy` and `sds` containers to every gateway proxy,
+which then sends mTLS to meshed backends (`KGATEWAY_ISTIO_MTLS`, on by default
+for this task). The sidecar's image, cluster ID and mesh ID are read from the
+installed istiod. `ISTIO_EDITION=community` installs open-source Istio under
+enterprise kgateway; prefix `ISTIO_VERSION=<x.y.z>` for another Istio line:
+
+```bash
+ISTIO_VERSION=1.27.9 solomog kgateway:with-istio CLUSTER=a1 ISTIO_EDITION=community KGATEWAY_HA=true
+```
+
 Kagent defaults to `KAGENT_PROVIDER=openAI` and reads `OPENAI_API_KEY`; use
 `anthropic` with `CLAUDE_API_KEY`, or `ollama` with no API key. Both editions
 install a bundled PostgreSQL suitable for short PoVs. The install summary prints

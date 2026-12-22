@@ -12,6 +12,9 @@ set -euo pipefail
 # Environment:
 #   EDITION          enterprise (default) | community   — passed through to helmfile
 #   ISTIO_MODE       ambient (default) | sidecar        — used by the istio module
+#   ISTIO_EDITION    enterprise | community — the istio module's edition when it differs from
+#                    EDITION, for example open-source Istio under enterprise kgateway.
+#                    Defaults to EDITION.
 #   TOKEN_EXCHANGE   true — after installing agentgateway (enterprise only), restart its
 #                    data-plane proxy so it picks up the new STS/JWKS config. The proxy
 #                    doesn't learn this dynamically via xDS, so a restart is required —
@@ -32,6 +35,19 @@ source "$REPO_DIR/scripts/lib/target.sh"
 source "$REPO_DIR/scripts/lib/agw-ui.sh"
 
 EDITION="${EDITION:-enterprise}"
+ISTIO_EDITION="${ISTIO_EDITION:-$EDITION}"
+case "$ISTIO_EDITION" in
+  enterprise|community) ;;
+  *) echo "Error: ISTIO_EDITION must be enterprise or community (got '$ISTIO_EDITION')." >&2; exit 1 ;;
+esac
+
+# The helmfile environment for one product: istio follows ISTIO_EDITION, the rest EDITION.
+edition_for() {
+  case "$1" in
+    istio) echo "$ISTIO_EDITION" ;;
+    *)     echo "$EDITION" ;;
+  esac
+}
 
 # Namespace each product lands in (for the final summary).
 ns_for() {
@@ -210,12 +226,12 @@ for product in "${CANONICAL_ORDER[@]}"; do
     fi
     [[ "$AGENTGATEWAY_UI_BUNDLED" == "true" ]] && solomog_step "Solo UI: bundled in the agentgateway release (ui.enabled)"
   fi
-  solomog_step "Install ${product} onto ${CTX}  (edition=${EDITION})"
+  solomog_step "Install ${product} onto ${CTX}  (edition=$(edition_for "$product"))"
   helmfile sync \
     -f "$PRODUCTS_DIR/${product}.yaml.gotmpl" \
-    -e "$EDITION" \
+    -e "$(edition_for "$product")" \
     --kube-context "$CTX"
-  SUMMARY_LINES+=("${product}  →  namespace $(ns_for "$product")")
+  SUMMARY_LINES+=("${product}  →  namespace $(ns_for "$product")  ($(edition_for "$product"))")
   if [[ "$product" == "kagent" ]]; then
     if [[ "$EDITION" == "enterprise" ]]; then
       # The Solo UI is ONE SPA serving every product under a route prefix:

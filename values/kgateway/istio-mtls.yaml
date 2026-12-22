@@ -1,0 +1,12 @@
+# kgateway in an Istio sidecar mesh: the controller adds istio-proxy and sds containers to every
+# gateway proxy pod, so the proxy gets a mesh identity and sends mTLS to meshed backends.
+# Layered by helmfiles/products/kgateway.yaml.gotmpl when KGATEWAY_ISTIO_MTLS=true, which also
+# points the default GatewayClass at GatewayParameters/istio-mesh (sidecar image, cluster and
+# mesh IDs read from istiod by scripts/kgateway-istio-params.sh).
+#
+# Turning it on or off restarts every gateway proxy, in every GatewayClass. A Gateway whose
+# parameters don't carry the mesh's cluster ID (another class, or its own spec.kube.istio) gets
+# a sidecar istiod rejects: its new pods never become ready and its rollout stalls.
+controller:
+  extraEnv:
+    KGW_ENABLE_ISTIO_AUTO_MTLS: "true"

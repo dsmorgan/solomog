@@ -283,6 +283,8 @@ tasks:
         CLUSTER      cluster name (vind, or registered external)  REQUIRED — set CLUSTER (or CONTEXT)
         EDITION      enterprise | community                           default enterprise
         ISTIO_MODE   ambient | sidecar (only affects istio)           default ambient
+        ISTIO_EDITION  enterprise | community for istio alone, when it differs from EDITION
+                     (open-source Istio under enterprise kgateway)  default EDITION
         TOKEN_EXCHANGE   true to enable the agentgateway STS and restart the agw proxy (only
                    if PRODUCTS includes agentgateway). CLI-only, default false.
         TOKEN_EXCHANGE_JWKS_URL / _API_VALIDATOR   see .env.example
@@ -296,7 +298,7 @@ tasks:
         KGATEWAY_SKIP_SHARED_CRDS  true when agentgateway already owns the shared ext-auth /
                          rate-limit / WAF CRDs. CLI-only, default false. Only helps the
                          agentgateway-first order — one run installs kgateway first.
-        KGATEWAY_HA / KGATEWAY_VALUES   kgateway knobs; see `solomog help kgateway`.
+        KGATEWAY_HA / KGATEWAY_VALUES / KGATEWAY_ISTIO_MTLS   kgateway knobs; see `solomog help kgateway`.
         GLOO_EDGE_EXTAUTH / GLOO_EDGE_VALUES   gloo-edge knobs; see `solomog help gloo-edge`.
         KAGENT_PROVIDER   openAI | anthropic | ollama (kagent only)  default openAI
         KAGENT_MODEL      optional model override                   default chart value
@@ -308,6 +310,7 @@ tasks:
       Examples:
         solomog stack PRODUCTS="agentgateway" CLUSTER=aaa
         solomog stack PRODUCTS="istio kgateway" CLUSTER=aaa ISTIO_MODE=sidecar
+        solomog stack PRODUCTS="istio kgateway" CLUSTER=aaa ISTIO_MODE=sidecar ISTIO_EDITION=community KGATEWAY_ISTIO_MTLS=true
         solomog stack PRODUCTS="kgateway" EDITION=community CLUSTER=aaa
         solomog stack PRODUCTS="kagent" CLUSTER=aaa KAGENT_PROVIDER=ollama
         solomog stack PRODUCTS="agentgateway kagent" CLUSTER=aaa
@@ -323,6 +326,7 @@ tasks:
       # Empty → vind default vcluster-docker_<cluster>. See scripts/lib/target.sh.
       CONTEXT: '{{.CONTEXT | default ""}}'
       ISTIO_MODE: '{{.ISTIO_MODE}}'
+      ISTIO_EDITION: '{{.ISTIO_EDITION | default ""}}'
       ISTIO_VERSION: '{{.ISTIO_VERSION | default (env "ISTIO_VERSION") | default ""}}'
       # TOKEN_EXCHANGE is CLI-only — no .env fallback — so it can never silently leak
       # into an unrelated cluster's install. See .env.example for why.
@@ -332,6 +336,7 @@ tasks:
       KGATEWAY_SKIP_SHARED_CRDS: '{{.KGATEWAY_SKIP_SHARED_CRDS | default "false"}}'
       KGATEWAY_HA: '{{.KGATEWAY_HA | default "false"}}'
       KGATEWAY_VALUES: '{{.KGATEWAY_VALUES | default ""}}'
+      KGATEWAY_ISTIO_MTLS: '{{.KGATEWAY_ISTIO_MTLS | default "false"}}'
       # CLI-only (see the gloo-edge task).
       GLOO_EDGE_EXTAUTH: '{{.GLOO_EDGE_EXTAUTH | default ""}}'
       GLOO_EDGE_VALUES: '{{.GLOO_EDGE_VALUES | default ""}}'
@@ -663,6 +668,10 @@ tasks:
                            live on the Gateway's parameters object. CLI-only, default false.
         KGATEWAY_VALUES    one more Helm values file, layered last: absolute, or relative to
                            the repo. CLI-only, default none.
+        KGATEWAY_ISTIO_MTLS  true to put every gateway proxy in an Istio sidecar mesh: the
+                           controller adds istio-proxy and sds containers (auto mTLS to meshed
+                           backends; values/kgateway/istio-mtls.yaml). Needs Istio installed
+                           first; see kgateway:with-istio. CLI-only, default false.
 
       See `solomog help stack` for the full product-install reference.
 
@@ -683,6 +692,7 @@ tasks:
       KGATEWAY_SKIP_SHARED_CRDS: '{{.KGATEWAY_SKIP_SHARED_CRDS | default "false"}}'
       KGATEWAY_HA: '{{.KGATEWAY_HA | default "false"}}'
       KGATEWAY_VALUES: '{{.KGATEWAY_VALUES | default ""}}'
+      KGATEWAY_ISTIO_MTLS: '{{.KGATEWAY_ISTIO_MTLS | default "false"}}'
 
   kgateway:with-istio:
     desc: "1 cluster · kgateway + Istio sidecar"
@@ -690,20 +700,33 @@ tasks:
       Install Istio (sidecar) + kgateway on one cluster. Shortcut for:
       stack PRODUCTS="istio kgateway" ISTIO_MODE=sidecar (mode fixed by this task).
 
+      Gateway proxies join the mesh (istio-proxy and sds sidecars, auto mTLS to meshed
+      backends) unless KGATEWAY_ISTIO_MTLS=false.
+
       Variables:
         CLUSTER   cluster name (vind, or registered external)   REQUIRED — set CLUSTER (or CONTEXT)
         EDITION   enterprise | community                            default enterprise
+        ISTIO_EDITION   enterprise | community for Istio alone      default EDITION
+        KGATEWAY_ISTIO_MTLS   false to leave gateway proxies out of the mesh   default true
+        KGATEWAY_HA / KGATEWAY_VALUES   see `solomog help kgateway`
+      Istio version: the ISTIO_VERSION pin (versions.env); prefix the shell for another line.
 
       See `solomog help stack` for the full product-install reference.
+
+      Examples:
+        solomog kgateway:with-istio CLUSTER=aaa
+        ISTIO_VERSION=1.27.9 solomog kgateway:with-istio CLUSTER=aaa ISTIO_EDITION=community KGATEWAY_HA=true
     vars:
       CLUSTER: '{{.CLUSTER | default .CLUSTERS | default "" | splitList " " | first}}'
     cmds:
       - bash scripts/stack.sh {{.CLUSTER}} istio kgateway
     env:
       EDITION: '{{.EDITION}}'
+      ISTIO_EDITION: '{{.ISTIO_EDITION | default ""}}'
       ISTIO_MODE: sidecar
       KGATEWAY_HA: '{{.KGATEWAY_HA | default "false"}}'
       KGATEWAY_VALUES: '{{.KGATEWAY_VALUES | default ""}}'
+      KGATEWAY_ISTIO_MTLS: '{{.KGATEWAY_ISTIO_MTLS | default "true"}}'
 
   # ─── Solo Portal (SEFK add-on; separate task) ──────────────────────────────
   # Developer portal controller. Own license (PORTAL_LICENSE_KEY). Requires

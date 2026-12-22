@@ -1,5 +1,7 @@
-# istiod values for sidecar (classic) mode
-profile: default
+# istiod values for sidecar (classic) mode.
+# No profile: istiod's own defaults are the sidecar install. The chart has no "default" profile
+# (files/profile-*.yaml lists ambient, demo, stable, preview, remote and the platform ones), and
+# naming one fails the render with "unknown profile default".
 
 # Auto-inject sidecars into namespaces labelled istio-injection=enabled
 sidecarInjectorWebhook:

@@ -12,7 +12,7 @@ and the production shape for the proxy and its extensions.
 | Needs | Enterprise kgateway (`solomog kgateway`, ideally with `KGATEWAY_HA=true`) and metrics-server (`solomog metrics-server`) for the HPA. No external services, no license beyond the one `solomog kgateway` uses |
 | Versions | `KGATEWAY_VERSION` from `versions.env`: **2.3.13**. Gateway API 1.6.1. Extauth reports OPA v1.20.1. Kubernetes 1.36.5 (vind) |
 | Clash-safe | Namespace `kgwopa`, GatewayClass `kgwopa`, and `kgwopa-*` extension Deployments in `kgateway-system`. Coexists with other kgateway Gateways, which keep the default class's extensions |
-| Verified | 2026-12-22 on vind `kgw` (arm64, 16-core Docker VM), kgateway 2.3.13 with `KGATEWAY_HA=true`: **7/7** |
+| Verified | 2026-12-22 on vind `kgw` (arm64, 16-core Docker VM), kgateway 2.3.13 with `KGATEWAY_HA=true`: **7/7**. Same day with open-source Istio 1.27.9 sidecar and kgateway auto mTLS (`kgateway:with-istio`): **8/8** |
 
 ## Files
 
@@ -23,6 +23,7 @@ and the production shape for the proxy and its extensions.
 | `10-gatewayclass.yaml` | `EnterpriseKgatewayParameters` `kgwopa-extensions` in `kgateway-system` (extauth and rate limiter: 2 replicas, CPU requests, PDBs) and GatewayClass `kgwopa` that references it |
 | `20-backend.yaml` | Echo backend returning `kgwopa-canary-ok`, and a curl client pod |
 | `30-gateway.yaml` | Proxy `EnterpriseKgatewayParameters` (HPA 2–4 on CPU, PDB, requests and a 2-CPU limit, topology spread), Gateway `kgwopa`, and the `ListenerPolicy` JSON access log |
+| `35-mesh-sidecar.sh` | Hook: on an Istio auto-mTLS cluster, copies the sidecar settings from `GatewayParameters/istio-mesh` onto `kgwopa-proxy`; does nothing elsewhere |
 | `40-opa-policy.yaml` | Rego: per-path CIDR allowlist on the first `X-Forwarded-For` entry; `/slow` burns CPU on purpose |
 | `50-extauth.yaml` | AuthConfig (`extauth.solo.io/v1`) and the `EnterpriseKgatewayTrafficPolicy` that attaches it to the Gateway |
 | `60-routes.yaml` | HTTPRoutes for `/app`, `/public`, `/slow`, and `/limited`, host `kgwopa.test` |
@@ -40,6 +41,7 @@ and the production shape for the proxy and its extensions.
 | `40-stats` | One allow, one denial, one timeout move `ok`, `denied`, and `error` by exactly one each |
 | `50-ratelimit` | A fresh client key gets 5 × 200, then 429; requests without the header aren't counted |
 | `60-extensions-shape` | Extauth and rate limiter at 2 replicas with CPU requests and PDBs; proxy HPA 2–4 and PDB |
+| `65-mesh-sidecar` | On an Istio auto-mTLS cluster: every proxy runs `istio-proxy` and `sds`, ready, on istiod's version and cluster ID. Skips elsewhere |
 
 ## Findings and gotchas
 
@@ -69,6 +71,12 @@ and the production shape for the proxy and its extensions.
 - **Envoy workers follow the CPU limit.** kgateway 2.3.9 and later size Envoy's worker threads to
   the container's CPU limit (2 here). Set `envoyContainer.env`
   `ENVOY_CGROUP_CPU_DETECTION=false`, or `extraArgs` `--concurrency`, to override it.
+- **Istio auto mTLS reaches every class.** With `KGW_ENABLE_ISTIO_AUTO_MTLS` on, the controller
+  adds `istio-proxy` and `sds` to this Gateway's proxies too. solomog sets the sidecar's image,
+  cluster ID, and mesh ID only for the default class, so `35-mesh-sidecar.sh` copies them here.
+  Without them, istiod rejects the sidecar ("client claims to be in cluster Kubernetes"), the new
+  proxy pods never become ready, and the rollout stalls while the old pods keep serving. Extauth
+  and the rate limiter stay outside the mesh and keep working.
 - **ext-cache is one pod with no PDB.** For production, point `ratelimiter.redis.address` at a
   managed Redis.
 

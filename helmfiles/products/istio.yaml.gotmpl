@@ -8,7 +8,8 @@
 #
 #   community  → upstream Istio Helm charts (base, istiod, +cni/ztunnel in ambient).
 #
-# Both editions install the Gateway API CRDs first (presync hook), and rely on a
+# Both editions install the Gateway API CRDs first (presync hook, never downgrading what
+# another product installed: scripts/gateway-api-crds.sh), and rely on a
 # shared-CA `cacerts` secret already applied by scripts/gen-certs.sh.
 #
 # Per-cluster identity for the CR comes from SOLO_CLUSTER / SOLO_NETWORK (exported
@@ -37,13 +38,12 @@ releases:
     hooks:
       - events: ["presync"]
         showlogs: true
-        command: kubectl
+        command: bash
         args:
-          - "--context={{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
-          - apply
-          - --server-side
-          - -f
-          - "https://github.com/kubernetes-sigs/gateway-api/releases/download/v{{ .Values.gateway_api_version }}/standard-install.yaml"
+          - ../../scripts/gateway-api-crds.sh
+          - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
+          - "{{ .Values.gateway_api_version }}"
+          - "Istio"
       # Gateway API ≥v1.5 ships a `safe-upgrades` ValidatingAdmissionPolicy that forbids writing
       # any Gateway API CRD older than v1.5.0. Solo's managed-istio operator installs its OWN
       # (older, experimental) `tcproutes` CRD during reconcile, which that policy denies — the
@@ -89,22 +89,26 @@ releases:
     chart: istio/base
     version: "{{ .Values.istio_version }}"
     wait: true
+    # istiod patches its own webhooks at runtime (validator failurePolicy, injector caBundle).
+    # Helm 4 upgrades server-side, so a re-sync conflicts with field manager pilot-discovery
+    # unless it forces; istiod sets the fields again right after.
+    forceConflicts: true
     hooks:
       - events: ["presync"]
         showlogs: true
-        command: kubectl
+        command: bash
         args:
-          - "--context={{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
-          - apply
-          - --server-side
-          - -f
-          - "https://github.com/kubernetes-sigs/gateway-api/releases/download/v{{ .Values.gateway_api_version }}/standard-install.yaml"
+          - ../../scripts/gateway-api-crds.sh
+          - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
+          - "{{ .Values.gateway_api_version }}"
+          - "Istio"
 
   - name: istiod
     namespace: istio-system
     chart: istio/istiod
     version: "{{ .Values.istio_version }}"
     wait: true
+    forceConflicts: true   # see istio-base
     needs:
       - istio-system/istio-base
     values:

@@ -18,6 +18,12 @@
 #                      false). Enterprise only, CLI-only. See the crds release below.
 #   KGATEWAY_HA        true → layer values/kgateway/ha.yaml: controller at 2 replicas with a PDB,
 #                      surge-only rollout and a soft node spread. Both editions, CLI-only.
+#   KGATEWAY_ISTIO_MTLS  true → layer values/kgateway/istio-mtls.yaml: the controller adds
+#                      istio-proxy and sds containers to every gateway proxy (Istio sidecar mesh,
+#                      auto mTLS). A presync hook (scripts/kgateway-istio-params.sh) writes
+#                      GatewayParameters/istio-mesh from the installed istiod (sidecar image,
+#                      cluster and mesh IDs) and the default class references it. Install Istio
+#                      first. CLI-only. Verified on enterprise; community untested.
 #   KGATEWAY_VALUES    absolute path to one more values file, layered last (stack.sh resolves a
 #                      relative path against the repo). Bundles use it for tuning. CLI-only.
 #   KGATEWAY_SKIP_SHARED_CRDS  true → don't install the ext-auth / rate-limit / WAF CRDs
@@ -90,25 +96,10 @@ releases:
         showlogs: true
         command: bash
         args:
-          - -c
-          - |
-            set -eu
-            ctx="$1" want="$2"
-            have="$(kubectl --context "$ctx" get crd gateways.gateway.networking.k8s.io \
-              -o jsonpath='{.metadata.annotations.gateway\.networking\.k8s\.io/bundle-version}' 2>/dev/null || true)"
-            have="${have#v}"
-            if [ -n "$have" ] && [ "$have" != "$want" ] &&
-               [ "$(printf '%s\n%s\n' "$have" "$want" | sort -V | tail -1)" = "$have" ]; then
-              # stdout, not stderr: helmfile's showlogs prints only the hook's stdout.
-              echo "WARNING: Gateway API v$have is already installed; keeping it. This kgateway line is"
-              echo "         validated against v$want, so this combination is outside its support matrix."
-              exit 0
-            fi
-            kubectl --context "$ctx" apply --server-side -f \
-              "https://github.com/kubernetes-sigs/gateway-api/releases/download/v$want/standard-install.yaml"
-          - _
+          - ../../scripts/gateway-api-crds.sh
           - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
           - "{{ .Values.kgateway_gateway_api_version }}"
+          - "kgateway"
 
   - name: kgateway
     namespace: kgateway-system
@@ -121,10 +112,28 @@ releases:
     wait: true
     needs:
       - kgateway-system/kgateway-crds
+{{- if eq (env "KGATEWAY_ISTIO_MTLS") "true" }}
+    hooks:
+      - events: ["presync"]
+        showlogs: true
+        command: bash
+        args:
+          - ../../scripts/kgateway-istio-params.sh
+          - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
+{{- end }}
     values:
       - ../../values/kgateway/values.yaml
 {{- if eq (env "KGATEWAY_HA") "true" }}
       - ../../values/kgateway/ha.yaml
+{{- end }}
+{{- if eq (env "KGATEWAY_ISTIO_MTLS") "true" }}
+      - ../../values/kgateway/istio-mtls.yaml
+      # The default class takes its Istio sidecar settings from GatewayParameters/istio-mesh,
+      # which the presync hook below writes from the installed istiod.
+      - gatewayClassParametersRefs:
+          {{ if eq .Environment.Name "enterprise" }}enterprise-kgateway{{ else }}kgateway{{ end }}:
+            name: istio-mesh
+            namespace: kgateway-system
 {{- end }}
 {{ if eq .Environment.Name "enterprise" }}
       - licensing:

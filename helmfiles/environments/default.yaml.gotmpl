@@ -30,7 +30,7 @@ istio_version_cluster_three: "{{ env "ISTIO_VERSION_CLUSTER_THREE" | default (en
 istio_mode: "{{ env "ISTIO_MODE" | default "ambient" }}"
 
 # Edition-agnostic chart repos
-helm_repo_istio:        "https://istio-release.storage.googleapis.com/charts"
+helm_repo_istio:        "https://blob.istio.io/istio-release/charts"
 helm_repo_cert_manager: "https://charts.jetstack.io"
 # Monitoring stack is OSS and edition-agnostic (used by `solomog monitoring`).
 helm_repo_prometheus_community: "https://prometheus-community.github.io/helm-charts"

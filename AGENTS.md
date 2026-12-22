@@ -41,7 +41,13 @@ These combine freely and are the core mental model:
      (`gloo-operator` OCI chart, ns `gloo-mesh`, license `manager.env.SOLO_ISTIO_LICENSE_KEY`)
      plus a `ServiceMeshController` CR (rendered by `charts/managed-istio`; `dataplaneMode`
      Ambient/Sidecar from `ISTIO_MODE`, `version` = Istio version). **community**: upstream
-     Istio Helm charts (base/istiod/+cni/ztunnel). Both apply Gateway API CRDs via a presync hook.
+     Istio Helm charts (base/istiod/+cni/ztunnel) from `https://blob.istio.io/istio-release/charts`
+     (Istio retired the GCS bucket and gcr.io on 2026-12-16; both answer 403). Sidecar mode sets no
+     istiod `profile` (the chart has no `default` profile). Community releases set `forceConflicts`:
+     istiod patches its own webhooks, so a Helm 4 server-side re-sync otherwise conflicts.
+     `ISTIO_EDITION` overrides `EDITION` for istio alone (open-source Istio under enterprise
+     kgateway). Both apply Gateway API CRDs via a presync hook (`scripts/gateway-api-crds.sh`,
+     shared with kgateway and gloo-gateway: server-side, never downgrading).
    - `kgateway` = **enterprise kgateway** (kgateway 2.3.x, OCI charts `enterprise-kgateway[-crds]`,
      ns `kgateway-system`, license `licensing.licenseKey`) / upstream kgateway in community.
      Enterprise installs the Gateway API at `KGATEWAY_GATEWAY_API_VERSION` (1.6.1, the top of
@@ -49,7 +55,16 @@ These combine freely and are the core mental model:
      `KGATEWAY_HA=true` layers `values/kgateway/ha.yaml` (controller: 2 replicas, PDB, surge-only
      rollout, soft node spread on the labels both charts share); `KGATEWAY_VALUES` adds a values file
      last. Proxy shape (replicas, HPA, PDB, resources, Envoy `env`/`extraArgs`) is on the Gateway's
-     `EnterpriseKgatewayParameters` `spec.kube`, not Helm. Verified on 2.3.13: with an HPA set the
+     `EnterpriseKgatewayParameters` `spec.kube`, not Helm. `KGATEWAY_ISTIO_MTLS=true` (default on in
+     `kgateway:with-istio`) sets `KGW_ENABLE_ISTIO_AUTO_MTLS`: every gateway proxy, in every class,
+     gets `istio-proxy` + `sds`. The sidecar defaults to proxyv2 1.30.1, cluster `Kubernetes`, mesh
+     `cluster.local`, which istiod rejects when the mesh names its cluster (solomog always does), so
+     the proxy never gets ready and its rollout stalls. A presync hook
+     (`scripts/kgateway-istio-params.sh`) writes `GatewayParameters/istio-mesh` from istiod (image
+     tag, `CLUSTER_ID`, `meshId`, Service) and `gatewayClassParametersRefs` points the default class
+     at it; a Gateway's own `EnterpriseKgatewayParameters` combine with it. Another GatewayClass
+     needs `spec.kube.istio` on its own parameters (see bundle `kgw-extauth-opa` hook 35). Verified
+     with community Istio 1.27.9 sidecar: `ssl.handshake` to a STRICT backend, 200. Verified on 2.3.13: with an HPA set the
      deployer doesn't own `replicas`, so a reconcile never resets a scaled-out proxy; both controller
      replicas serve xDS, so a leader loss delays only status writes.
      Shared extensions (ext-auth-service, rate-limiter, ext-cache Redis, waf-server) run once per

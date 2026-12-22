@@ -67,18 +67,19 @@ explain_product_istio() {
   local dp="Ambient"
   [ "$mode" = "sidecar" ] && dp="Sidecar"
   explain_gateway_api
-  if [ "$EDITION" = "community" ]; then
+  # ISTIO_EDITION picks Istio's edition alone (open-source Istio under enterprise kgateway).
+  if [ "${ISTIO_EDITION:-$EDITION}" = "community" ]; then
     echo "# Docs: https://istio.io/latest/docs/setup/install/helm/"
     echo "# Dataplane: ${mode}"
-    explain_helm_repo istio https://istio-release.storage.googleapis.com/charts \
+    explain_helm_repo istio https://blob.istio.io/istio-release/charts \
       istio-base istio/base "$ver" istio-system --wait
-    explain_helm_repo istio https://istio-release.storage.googleapis.com/charts \
+    explain_helm_repo istio https://blob.istio.io/istio-release/charts \
       istiod istio/istiod "$ver" istio-system --wait
     if [ "$mode" = "ambient" ]; then
-      explain_helm_repo istio https://istio-release.storage.googleapis.com/charts \
+      explain_helm_repo istio https://blob.istio.io/istio-release/charts \
         istio-cni istio/cni "$ver" kube-system \
         --set profile=ambient --wait
-      explain_helm_repo istio https://istio-release.storage.googleapis.com/charts \
+      explain_helm_repo istio https://blob.istio.io/istio-release/charts \
         ztunnel istio/ztunnel "$ver" istio-system --wait
     fi
   else
@@ -163,6 +164,14 @@ explain_product_kgateway() {
       echo "# KGATEWAY_ELS_CRD=true — also set installEnterpriseListenerSetCRD=true on the CRDs chart."
     [ "${KGATEWAY_HA:-false}" = "true" ] && \
       echo "# KGATEWAY_HA=true — add -f values/kgateway/ha.yaml (controller: 2 replicas, PDB, spread)."
+    if [ "${KGATEWAY_ISTIO_MTLS:-false}" = "true" ]; then
+      echo "# KGATEWAY_ISTIO_MTLS=true — first write GatewayParameters/istio-mesh in kgateway-system with"
+      echo "#   spec.kube.istio.istioProxyContainer from istiod (image <registry>/proxyv2:<istiod tag>,"
+      echo "#   istioMetaClusterId, istioMetaMeshId, istioDiscoveryAddress; scripts/kgateway-istio-params.sh),"
+      echo "#   then add -f values/kgateway/istio-mtls.yaml and"
+      echo "#   --set gatewayClassParametersRefs.enterprise-kgateway.name=istio-mesh"
+      echo "#   --set gatewayClassParametersRefs.enterprise-kgateway.namespace=kgateway-system"
+    fi
     [ -n "${KGATEWAY_VALUES:-}" ] && echo "# KGATEWAY_VALUES — add -f ${KGATEWAY_VALUES} last."
     [ "${KGATEWAY_SKIP_SHARED_CRDS:-false}" = "true" ] && \
       echo "# KGATEWAY_SKIP_SHARED_CRDS=true — skip ext-auth / rate-limit / WAF CRDs (agentgateway already owns them)."
