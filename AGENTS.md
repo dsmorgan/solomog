@@ -52,6 +52,17 @@ These combine freely and are the core mental model:
      `EnterpriseKgatewayParameters` `spec.kube`, not Helm. Verified on 2.3.13: with an HPA set the
      deployer doesn't own `replicas`, so a reconcile never resets a scaled-out proxy; both controller
      replicas serve xDS, so a leader loss delays only status writes.
+     Shared extensions (ext-auth-service, rate-limiter, ext-cache Redis, waf-server) run once per
+     GatewayClass and take replicas/resources/PDB only from the parameters the **GatewayClass**
+     references; `sharedExtensions` on a Gateway's own parameters are ignored silently. The chart's
+     `gatewayClassParametersRefs` takes only the OSS `GatewayParameters` kind: pointing it at an
+     `EnterpriseKgatewayParameters` breaks reconcile of every Gateway in the class. For production
+     extensions, create a dedicated GatewayClass whose `parametersRef` names the
+     `EnterpriseKgatewayParameters`; a Gateway's own parameters still shape its proxy. AuthConfig on
+     kgateway is `extauth.solo.io/v1`; `entExtAuth`/`entRateLimit` without `extensionRef` use the
+     class's extensions. Defaults match Gloo Edge: ext_authz times out at 200 ms and answers 403;
+     rate limiting fails open. New extauth replicas can deny for a few seconds after an AuthConfig
+     lands, so bundle tests poll the allow case first.
      From 2.3.9 (Envoy 1.38.9-patch1) the proxy sizes Envoy workers to its CPU limit when
      `--concurrency` is unset; `ENVOY_CGROUP_CPU_DETECTION=false` restores one per node core.
      CLI-only: `KGATEWAY_ELS_CRD=true` also installs the `EnterpriseListenerSet` CRD (chart
