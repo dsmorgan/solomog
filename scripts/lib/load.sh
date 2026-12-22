@@ -86,11 +86,33 @@ envoy_stat_sum() {
 
 # cgroup_cpu_stat <ctx> <ns> <pod> <container> — the container's cgroup v2 cpu.stat, one
 # "key value" per line (usage_usec, nr_periods, nr_throttled, throttled_usec, ...). Empty when
-# the image has no shell or the node runs cgroup v1.
-# Shell builtins only: the kgateway proxy image has `sh` but no `cat`.
+# neither method works, or the node runs cgroup v1.
+# First inside the container, with shell builtins only (the kgateway proxy image has `sh` but no
+# `cat`). A distroless image (kgateway's ext-auth-service) has no shell; on a vind cluster the
+# node is a Docker container, so read the container's cgroup from there instead.
 cgroup_cpu_stat() {
-  kubectl --context "$1" -n "$2" exec "$3" -c "$4" -- \
-    sh -c 'while read -r l; do echo "$l"; done < /sys/fs/cgroup/cpu.stat' 2>/dev/null || true
+  local ctx="$1" ns="$2" pod="$3" ctr="$4" out
+  if out="$(kubectl --context "$ctx" -n "$ns" exec "$pod" -c "$ctr" --               sh -c 'while read -r l; do echo "$l"; done < /sys/fs/cgroup/cpu.stat' 2>/dev/null)" &&
+     [ -n "$out" ]; then
+    printf '%s\n' "$out"; return 0
+  fi
+  _cgroup_cpu_stat_vind "$ctx" "$ns" "$pod" "$ctr" || true
+}
+
+# vind only: docker exec into the node container (vcluster.cp.<cluster>, single-node vind) and
+# read the cgroup by container ID. Silent and empty anywhere else.
+_cgroup_cpu_stat_vind() {
+  local ctx="$1" ns="$2" pod="$3" ctr="$4" cluster node cid
+  case "$ctx" in vcluster-docker_*) cluster="${ctx#vcluster-docker_}" ;; *) return 1 ;; esac
+  command -v docker >/dev/null 2>&1 || return 1
+  node="vcluster.cp.$cluster"
+  docker inspect "$node" >/dev/null 2>&1 || return 1
+  cid="$(kubectl --context "$ctx" -n "$ns" get pod "$pod" -o json 2>/dev/null \
+          | jq -r --arg c "$ctr" '.status.containerStatuses[]? | select(.name==$c) | .containerID // empty')"
+  cid="${cid#*://}"
+  [ -n "$cid" ] || return 1
+  docker exec "$node" sh -c "d=\$(find /sys/fs/cgroup/kubepods.slice -type d -name '*$cid*' 2>/dev/null | head -1);
+    [ -n \"\$d\" ] && cat \"\$d/cpu.stat\"" 2>/dev/null
 }
 
 # cgroup_cpu_sum <ctx> <ns> <selector> <container> <cpu.stat key> — one counter summed over pods.
@@ -187,8 +209,11 @@ load_fortio_run() {
     set -- "$@" -H "$h"
     nh=$((nh - 1))
   done
+  # -allow-initial-errors: fortio otherwise aborts the run when a connection's first request
+  # fails, and under contention that first request can already be an extauth-timeout 403.
   json="$(kubectl --context "$ctx" -n "$ns" exec deploy/loadgen -- fortio load -quiet \
-            -qps "$qps" -c "$conns" -t "${dur}s" -timeout 10s -json - "$@" "$url" 2>/dev/null)"
+            -allow-initial-errors -qps "$qps" -c "$conns" -t "${dur}s" -timeout 10s -json - \
+            "$@" "$url" 2>/dev/null)"
   printf '%s' "$json" | jq -r '
     def pct(p): ((.DurationHistogram.Percentiles // []) | map(select(.Percentile==p)) | .[0].Value // 0) * 1000 | floor;
     [ (.ActualQPS // 0 | floor),
