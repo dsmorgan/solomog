@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install the upstream Gateway API standard CRDs at a product's validated version, server-side,
-# and never downgrade. Called from helmfile presync hooks (istio, kgateway, gloo-gateway).
+# and never downgrade. A server dry run goes first, so an upgrade that can't apply cleanly (a v0.x
+# install) changes nothing. Called from helmfile presync hooks (istio, kgateway, gloo-gateway).
 #
 #   gateway-api-crds.sh <kube-context> <version> <product>
 #
@@ -20,5 +21,19 @@ if [ -n "$have" ] && [ "$have" != "$want" ] &&
   echo "         validated against v$want, so this combination is outside its support matrix."
   exit 0
 fi
-kubectl --context "$ctx" apply --server-side -f \
-  "https://github.com/kubernetes-sigs/gateway-api/releases/download/v$want/standard-install.yaml"
+url="https://github.com/kubernetes-sigs/gateway-api/releases/download/v$want/standard-install.yaml"
+# Dry run first: over a v0.x install the apply fails part-way (a CRD still stored at a version
+# the new bundle drops) and leaves old and new CRDs mixed. Stop before changing anything.
+if ! out="$(kubectl --context "$ctx" apply --server-side --dry-run=server -f "$url" 2>&1)"; then
+  echo "ERROR: Gateway API v$want doesn't apply over the installed v${have:-?}; nothing changed:"
+  echo "$out" | grep -vE 'serverside-applied|^Warning: failed to migrate' | cut -c1-300 | sed 's/^/  /'
+  echo "  A v0.x install needs a storage migration and its webhook removed first:"
+  echo "  CONTEXT=$ctx bash bundles/gateway-api-upgrade-v06/helpers/upgrade-gateway-api.sh $want"
+  exit 1
+fi
+if kubectl --context "$ctx" get validatingwebhookconfiguration gateway-api-admission >/dev/null 2>&1; then
+  echo "WARNING: the v0.x webhook gateway-api-admission is still installed. It keeps validating"
+  echo "         Gateway API writes and blocks them when its server is down; remove it (see"
+  echo "         bundles/gateway-api-upgrade-v06)."
+fi
+kubectl --context "$ctx" apply --server-side -f "$url"

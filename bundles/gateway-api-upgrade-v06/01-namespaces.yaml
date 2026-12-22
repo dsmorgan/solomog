@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: gwup-a, labels: {solomog.io/bundle: gateway-api-upgrade-v06}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: gwup-b, labels: {solomog.io/bundle: gateway-api-upgrade-v06}}
