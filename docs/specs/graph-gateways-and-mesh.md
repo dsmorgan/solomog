@@ -99,6 +99,9 @@ skipped.
 - In the `all` view, ReferenceGrants on a shared Service float above their tree.
 - A very large input renders slowly. The per-node `kubectl-neat` loop is the likely cause.
 - Read UDPRoutes and DaemonSets. Show Gateway API ReferenceGrants for Istio.
+- A ReferenceGrant's "used by" row gives only the kind and namespace. Name the routes that depend on the grant.
+- Selecting a ReferenceGrant highlights those routes and their edges to the target. Don't draw permanent edges from the grant to the
+  routes: `from` names a namespace, not a route.
 
 ### Phase 4: warnings on the graph (two agents in parallel, optional)
 
