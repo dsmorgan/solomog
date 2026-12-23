@@ -366,7 +366,8 @@ also covers kagent, Agent Substrate, kgateway, Gloo Edge, and Istio):
   listed there. A Gateway that exists but is not an agentgateway class is skipped, not
   ghosted.
   - **One page, view switch** (`agentgateway | kagent · substrate | <each product> | all`, hidden when only one
-    side exists). Each side gets its own breadthfirst layout, placed left→right (three or more can wrap). Separate tabs
+    side exists). Views combine: from `all` a click narrows to one product, then clicks add or remove; `VIEW=` presets it.
+    Each side gets its own breadthfirst layout, placed left→right (three or more can wrap; with two, what both use goes under them). Separate tabs
     would lose the **cross-product edges** (`cross:true`, dashed orange): a RemoteMCPServer /
     ModelConfig URL that resolves to an agentgateway Gateway (Service name, status address,
     `solomog.io/host`) + longest-prefix HTTPRoute, and an agentgateway Service/static backend

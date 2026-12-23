@@ -1220,8 +1220,8 @@ tasks:
         Gloo Edge     Gateway → VirtualServices → RouteTables → Upstreams → Services, with AuthConfigs
         Istio         istiod → Gateways → VirtualServices → DestinationRules → Services, with policies.
                       Config only: no live traffic, no multicluster
-      With more than one installed, switch views (one per product, plus all). Dashed orange edges
-      show cross-product traffic.
+      With more than one installed, switch views: click a product to see it alone, then click others
+      to add or remove them. VIEW= starts that way. Dashed orange edges show cross-product traffic.
 
       Click a node for details, a copy-paste kubectl command, and its path: what is upstream and
       downstream of it, and the policies on the way. Ten or more nodes with the same connections are
@@ -1236,6 +1236,7 @@ tasks:
         INPUT         file or directory of CRs. Not together with CLUSTER
         STATUS        exported — color an INPUT render from status in the files
         VERSION       version label on an INPUT render
+        VIEW          products to start with: agentgateway,kagent,kgateway,gloo-edge,istio    default all
         FILTER        namespaces or bundles to show: comma-separated, each part of a name, any case
         OPEN          true | false — open the file in a browser              default true
         SERVE         true — serve on a local port (Enter to stop) instead of opening the file
@@ -1247,6 +1248,7 @@ tasks:
       Examples:
         solomog graph CLUSTER=a10
         solomog graph CLUSTER=a10 FILTER=team-a,shared
+        solomog graph CLUSTER=geopa VIEW=gloo-edge,kgateway
         solomog graph INPUT=./customer-export
         solomog graph INPUT=routes.yaml OPEN=false
         solomog graph CLUSTER=a10 DUMP=false
@@ -1267,7 +1269,8 @@ tasks:
       INPUT: '{{.INPUT | default ""}}'
       STATUS: '{{.STATUS | default ""}}'
       VERSION: '{{.VERSION | default ""}}'
-      # CLI-only: a FILTER in .env would silently shrink every graph.
+      # CLI-only: a VIEW or FILTER in .env would silently shrink every graph.
+      VIEW: '{{.VIEW | default ""}}'
       FILTER: '{{.FILTER | default ""}}'
 
   export:

@@ -103,6 +103,11 @@ skipped.
 - Selecting a ReferenceGrant highlights those routes and their edges to the target. Don't draw permanent edges from the grant to the
   routes: `from` names a namespace, not a route.
 
+**Added after the phase 3 spot check, and done here:**
+
+- Views combine, so Gloo Edge and kgateway can be compared without Istio. `VIEW=` presets them.
+- A Service's panel lists the policies that cover it, also when their product is hidden.
+
 **Known limits, from the phase 3 review:**
 
 - An HTTPRoute on an Istio Gateway points straight at its Service, even when a DestinationRule applies to that host. A

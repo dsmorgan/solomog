@@ -545,7 +545,8 @@ solomog envoy CLUSTER=a8 SELECTOR=app=reviews CONTAINER=istio-proxy
   loaded, and embeds the dump (Dump button → summary + download). Soft-fails if the
   admin port is unreachable (falls back to the dataplane image tag for version).
   `DUMP=false` skips the fetch entirely.
-- **On a crowded cluster**, use the view for one product, or type part of a namespace or bundle name in the
+- **On a crowded cluster**, click a product to see it alone and click others to add them
+  (`VIEW=gloo-edge,kgateway` starts that way), or type part of a namespace or bundle name in the
   filter box. Click a node to highlight everything upstream and downstream of it. Ten or more nodes
   with the same connections are drawn as one with a count; click it to list them.
 - **`INPUT=`** reads that model from files instead of a cluster. Pass a file or a
