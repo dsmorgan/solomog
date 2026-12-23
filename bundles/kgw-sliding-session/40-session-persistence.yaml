@@ -1,0 +1,55 @@
+# HTTPRoute sessionPersistence: Envoy puts the pod's address in the cookie, so scaling never moves
+# a session. Needs the experimental Gateway API channel.
+#
+# Permanent + absoluteTimeout: a hard limit. Envoy also writes the expiry inside the cookie and
+# doesn't renew it, so an active session is cut off too (tests 20 and 30).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: persist-permanent, namespace: sls}
+spec:
+  parentRefs: [{name: sls}]
+  hostnames: [persist-permanent.sls.test]
+  rules:
+    - backendRefs: [{name: app-persist, port: 80}]
+      sessionPersistence: {type: Cookie, sessionName: sls-permanent, absoluteTimeout: 6s, cookieConfig: {lifetimeType: Permanent}}
+---
+# Session lifetime: no expiry inside the cookie, so whatever renews it can set a sliding Max-Age.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: persist-extproc, namespace: sls}
+spec:
+  parentRefs: [{name: sls}]
+  hostnames: [persist-extproc.sls.test]
+  rules:
+    - backendRefs: [{name: app-persist, port: 80}]
+      sessionPersistence: {type: Cookie, sessionName: sls-persist-extproc, cookieConfig: {lifetimeType: Session}}
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata: {name: persist-extproc, namespace: sls}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: persist-extproc}]
+  extProc: {extensionRef: {name: extproc-persist}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: persist-transform, namespace: sls}
+spec:
+  parentRefs: [{name: sls}]
+  hostnames: [persist-transform.sls.test]
+  rules:
+    - backendRefs: [{name: app-persist, port: 80}]
+      sessionPersistence: {type: Cookie, sessionName: sls-persist-transform, cookieConfig: {lifetimeType: Session}}
+---
+# Renew the client's cookie, unless Envoy set a newer one in this response because the pod changed.
+# An empty result adds no header.
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata: {name: persist-transform, namespace: sls}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: persist-transform}]
+  transformation:
+    response:
+      add:
+        - name: set-cookie
+          value: '{% if "sls-persist-transform=" not in header("set-cookie") %}{% set s = request_header("cookie")|split("; ")|select("startingwith", "sls-persist-transform=")|first %}{% if s %}{{ s }}; Path=/; Max-Age=6; HttpOnly{% endif %}{% endif %}'

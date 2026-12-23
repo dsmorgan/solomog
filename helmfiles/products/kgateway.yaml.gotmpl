@@ -115,6 +115,8 @@ releases:
     # kgateway implements the Gateway API: install its upstream CRDs first, at the version this
     # kgateway line is validated against (KGATEWAY_GATEWAY_API_VERSION; community uses
     # GATEWAY_API_VERSION). Never downgrade: if a newer bundle is already installed, keep it and warn.
+    # KGATEWAY_GATEWAY_API_CHANNEL=experimental (shell prefix, new clusters only) adds experimental
+    # fields such as HTTPRoute sessionPersistence.
     hooks:
 {{- range $switch, $why := $foreign }}
       - events: ["presync"]
@@ -130,6 +132,7 @@ releases:
           - "{{ env "SOLO_CONTEXT" | default "vcluster-docker_cluster-one" }}"
           - "{{ .Values.kgateway_gateway_api_version }}"
           - "kgateway"
+          - "{{ env "KGATEWAY_GATEWAY_API_CHANNEL" | default "standard" }}"
 
   - name: kgateway
     namespace: kgateway-system

@@ -1,0 +1,46 @@
+# Four pods behind three Services, one per kind of stickiness: BackendConfigPolicy targets a Service.
+apiVersion: v1
+kind: Namespace
+metadata: {name: sls}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app, namespace: sls}
+spec:
+  replicas: 4
+  selector: {matchLabels: {app: app}}
+  template:
+    metadata: {labels: {app: app}}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:v2.15.0
+          env: [{name: USE_REAL_HOSTNAME, value: "true"}]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /status/200, port: 8080}, periodSeconds: 2}
+          resources: {requests: {cpu: 20m, memory: 32Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: app-hash, namespace: sls}
+spec: {selector: {app: app}, ports: [{port: 80, targetPort: 8080, appProtocol: http}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: app-persist, namespace: sls}
+spec: {selector: {app: app}, ports: [{port: 80, targetPort: 8080, appProtocol: http}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: client, namespace: sls}
+spec:
+  selector: {matchLabels: {app: client}}
+  template:
+    metadata: {labels: {app: client}}
+    spec:
+      containers: [{name: curl, image: curlimages/curl:8.17.0, command: [sleep, infinity]}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: app-generated, namespace: sls}
+spec: {selector: {app: app}, ports: [{port: 80, targetPort: 8080, appProtocol: http}]}

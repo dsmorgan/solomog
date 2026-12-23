@@ -1,0 +1,18 @@
+# The same sliding hash cookie with no extra service: two header templates in the proxy.
+# Request: with no session cookie, add one built from x-request-id, which is random per request.
+# Response: send the cookie back with a full Max-Age. request_header() reads the request as the client
+# sent it, without the cookie added here, so a new session rebuilds it from x-request-id.
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata: {name: hash-transform, namespace: sls}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: hash-transform}]
+  transformation:
+    request:
+      set:
+        - name: cookie
+          value: '{% set c = header("cookie") %}{% if c|split("; ")|select("startingwith", "sls-transform=")|first %}{{ c }}{% else %}{% if c %}{{ c }}; {% endif %}sls-transform={{ header("x-request-id") }}{% endif %}'
+    response:
+      add:
+        - name: set-cookie
+          value: '{% set s = request_header("cookie")|split("; ")|select("startingwith", "sls-transform=")|first %}{% if s %}{{ s }}{% else %}sls-transform={{ request_header("x-request-id") }}{% endif %}; Path=/; Max-Age=6; HttpOnly'

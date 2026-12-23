@@ -1,0 +1,66 @@
+# One ExtProc Deployment per mode (source in extproc/). TTL is 6 s so the tests can watch it expire; use 1020 for 17 min.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: extproc-hash, namespace: sls}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: extproc-hash}}
+  template:
+    metadata: {labels: {app: extproc-hash}}
+    spec:
+      containers:
+        - name: extproc
+          image: sliding-session-extproc:dev
+          imagePullPolicy: Never
+          env: [{name: MODE, value: hash}, {name: COOKIE_NAME, value: sls-extproc}, {name: TTL_SECONDS, value: "6"}]
+          ports: [{containerPort: 9000}]
+          readinessProbe: {grpc: {port: 9000}, periodSeconds: 2}
+          resources: {requests: {cpu: 100m, memory: 32Mi}, limits: {memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: extproc-hash, namespace: sls}
+spec: {selector: {app: extproc-hash}, ports: [{port: 9000, appProtocol: kubernetes.io/h2c}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: extproc-persist, namespace: sls}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: extproc-persist}}
+  template:
+    metadata: {labels: {app: extproc-persist}}
+    spec:
+      containers:
+        - name: extproc
+          image: sliding-session-extproc:dev
+          imagePullPolicy: Never
+          env: [{name: MODE, value: stateful}, {name: COOKIE_NAME, value: sls-persist-extproc}, {name: TTL_SECONDS, value: "6"}]
+          ports: [{containerPort: 9000}]
+          readinessProbe: {grpc: {port: 9000}, periodSeconds: 2}
+          resources: {requests: {cpu: 100m, memory: 32Mi}, limits: {memory: 128Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: extproc-persist, namespace: sls}
+spec: {selector: {app: extproc-persist}, ports: [{port: 9000, appProtocol: kubernetes.io/h2c}]}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayExtension
+metadata: {name: extproc-hash, namespace: sls}
+spec:
+  extProc:
+    grpcService: {backendRef: {name: extproc-hash, port: 9000}}
+    failOpen: true
+    messageTimeout: 200ms
+    processingMode: {requestHeaderMode: SEND, responseHeaderMode: SEND, requestBodyMode: NONE, responseBodyMode: NONE, requestTrailerMode: SKIP, responseTrailerMode: SKIP}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayExtension
+metadata: {name: extproc-persist, namespace: sls}
+spec:
+  extProc:
+    grpcService: {backendRef: {name: extproc-persist, port: 9000}}
+    failOpen: true
+    messageTimeout: 200ms
+    processingMode: {requestHeaderMode: SEND, responseHeaderMode: SEND, requestBodyMode: NONE, responseBodyMode: NONE, requestTrailerMode: SKIP, responseTrailerMode: SKIP}
