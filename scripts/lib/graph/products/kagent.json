@@ -1,0 +1,22 @@
+{
+  "id": "kagent",
+  "label": "kagent",
+  "order": 20,
+  "builtin": true,
+  "resources": [],
+  "kinds": {
+    "Agent": {"color": "#ff79c6", "shape": "star", "w": 34, "h": 34},
+    "SandboxAgent": {"color": "#ff79c6", "shape": "star", "w": 34, "h": 34},
+    "AgentTemplate": {"color": "#b39ddb", "shape": "rhomboid", "w": 34, "h": 24},
+    "Harness": {"color": "#4dd0e1", "shape": "cut-rectangle", "w": 32, "h": 24},
+    "AgentHarness": {"color": "#4dd0e1", "shape": "cut-rectangle", "w": 32, "h": 24},
+    "SandboxTemplate": {"color": "#4dd0e1", "shape": "cut-rectangle", "w": 32, "h": 24},
+    "ModelConfig": {"color": "#e6c07b", "shape": "round-triangle", "w": 30, "h": 28},
+    "ModelProviderConfig": {"color": "#bcaaa4", "shape": "round-triangle", "w": 30, "h": 28},
+    "RemoteMCPServer": {"color": "#9ccc65", "shape": "round-pentagon", "w": 30, "h": 30},
+    "MCPServer": {"color": "#9ccc65", "shape": "round-pentagon", "w": 30, "h": 30},
+    "WorkerPool": {"color": "#4fc3f7", "shape": "octagon", "w": 32, "h": 32},
+    "SandboxConfig": {"color": "#80cbc4", "shape": "round-tag", "w": 34, "h": 26},
+    "EnterpriseKagentRBACPolicy": {"color": "#f78c6c", "shape": "hexagon", "w": 26, "h": 26}
+  }
+}

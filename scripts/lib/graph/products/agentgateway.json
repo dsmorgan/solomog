@@ -1,0 +1,22 @@
+{
+  "id": "agentgateway",
+  "label": "agentgateway",
+  "order": 10,
+  "builtin": true,
+  "controller": "agentgateway",
+  "resources": [],
+  "kinds": {
+    "AgentgatewayModel": {"color": "#e6c07b", "shape": "round-triangle", "w": 30, "h": 28},
+    "EnterpriseIdentityConfig": {"color": "#ce93d8", "shape": "round-tag", "w": 34, "h": 26},
+    "AgentgatewayParameters": {"color": "#90a4ae", "shape": "round-rectangle", "w": 26, "h": 26},
+    "EnterpriseAgentgatewayParameters": {"color": "#90a4ae", "shape": "round-rectangle", "w": 26, "h": 26},
+    "AuthConfig": {"color": "#ffab91", "shape": "round-pentagon", "w": 30, "h": 30},
+    "RateLimitConfig": {"color": "#ffd54f", "shape": "round-pentagon", "w": 30, "h": 30},
+    "WAFPolicy": {"color": "#ef9a9a", "shape": "round-pentagon", "w": 30, "h": 30},
+    "EnterpriseAgentgatewayBudget": {"color": "#8d99ae", "shape": "ellipse", "w": 26, "h": 26},
+    "EnterpriseAgentgatewayRoleBinding": {"color": "#8d99ae", "shape": "ellipse", "w": 26, "h": 26},
+    "EnterpriseAgentgatewayRBACPolicy": {"color": "#8d99ae", "shape": "ellipse", "w": 26, "h": 26},
+    "EnterpriseAgentgatewayExternalSecret": {"color": "#8d99ae", "shape": "ellipse", "w": 26, "h": 26},
+    "Policy": {"color": "#f78c6c", "shape": "hexagon", "w": 26, "h": 26}
+  }
+}

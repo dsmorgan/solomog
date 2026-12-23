@@ -71,6 +71,7 @@ assert_eq "chat status ignored" "$(printf '%s' "$D" | jq -r '.elements[]|select(
 assert_eq "ghost gateway agw" "$(printf '%s' "$D" | jq -r '.elements[]|select(.data.id=="gateway:app/agw")|.data.ghost')" "true"
 assert_eq "ghost gateway kind" "$(printf '%s' "$D" | jq -r '.elements[]|select(.data.id=="gateway:app/agw")|.data.kind')" "Gateway"
 assert_eq "no istio gateway node" "$(printf '%s' "$D" | jq '[.elements[]|select(.data.id=="gateway:app/istio")]|length')" "0"
+assert_not_contains "istio-only route isn't agentgateway's" "$(printf '%s' "$D" | jq -r '.elements[]|select(.data.id=="httproute:app/legacy")|.data.product')" "agentgateway"
 assert_eq "chat parents ghost agw" "$(printf '%s' "$D" | jq '[.elements[]|select(.data.source=="httproute:app/chat" and .data.target=="gateway:app/agw")]|length')" "1"
 assert_eq "ghost missing backend" "$(printf '%s' "$D" | jq -r '.elements[]|select(.data.name=="llm" and .data.kind=="Backend")|.data.ghost')" "true"
 assert_eq "real backend not ghost" "$(printf '%s' "$D" | jq -r '.elements[]|select(.data.name=="with-secret")|.data.ghost // false')" "false"

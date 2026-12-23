@@ -1,6 +1,7 @@
 # Spec: `solomog graph` for kgateway, Gloo Edge, and Istio
 
-Status: proposed 2026-12-23, not started.
+Status: agreed 2026-12-23. Phase 1 is done; phase 2 is in progress. The contract for product files is
+[`scripts/lib/graph/products/README.md`](../../scripts/lib/graph/products/README.md).
 
 ## Goal
 
@@ -30,7 +31,8 @@ backend.
 3. **Ownership by controller, not by name.** A Gateway belongs to the product in its GatewayClass's `controllerName`.
    A route belongs to its parent's product, followed through delegation. A route with parents in two products is drawn
    once and linked to both.
-4. **One node per Kubernetes object.** IDs are `<group/kind>:<namespace>/<name>` in every model. The two products' `AuthConfig`
+4. **One node per Kubernetes object.** IDs are the full resource name plus `<namespace>/<name>` in every model.
+   Kinds that agentgateway graphs already draw keep their short IDs, such as `httproute:`, so those graphs and their links don't change. The two products' `AuthConfig`
    and `Gateway` kinds stay apart, and a Service or RateLimitConfig used by both is one shared node.
 5. **Same look.** Top-down trees, one per product, placed left to right, no compound boxes. Shared Services sit under the
    trees that use them.

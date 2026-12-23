@@ -56,7 +56,11 @@ def rtype:
   elif .kind == "SandboxConfig" then "sandboxconfigs.ate.dev"
   else (plural + "." + group) end;
 
-def cluster_scoped: .kind == "GatewayClass" or .kind == "SandboxConfig" or .kind == "EnterpriseAgentgatewayRoleBinding";
+# Resources the product registries list (--slurpfile reg): "Kind|group" → {name, scope}.
+([$reg[0][].resources[]? | {key:(.kind + "|" + (.name | split(".")[1:] | join(".") | if . == "" then "core" else . end)), value:.}]
+  | from_entries) as $regres
+| def regentry: $regres[.kind + "|" + group];
+def cluster_scoped: ((regentry // {}).scope == "cluster") or .kind == "GatewayClass" or .kind == "SandboxConfig" or .kind == "EnterpriseAgentgatewayRoleBinding";
 
 def bucket:
   if ._skip then "skip"
@@ -84,6 +88,7 @@ def bucket:
   elif .kind == "Pod" and group_ok("core") then "pods"
   elif .kind == "Deployment" and group_ok("apps") then "deps"
   elif .kind == "Service" and group_ok("core") then "svcs"
+  elif regentry then "reg"
   elif (plural != "") then "kobjs"
   else "skip" end;
 
@@ -103,7 +108,7 @@ def tagged:
 [.[] | select(type == "object")] as $raw
 | ($raw | map(if bucket == "skip" then . else withns | tagged end)) as $docs
 | def take($b): [$docs[] | select(bucket == $b)];
-  ($docs | map(select(bucket != "skip")) | group_by(.kind + "|" + (.metadata.namespace // "") + "|" + .metadata.name)
+  ($docs | map(select(bucket != "skip")) | group_by(.kind + "|" + group + "|" + (.metadata.namespace // "") + "|" + .metadata.name)
     | map(select(length > 1) | {
         kind: .[0].kind,
         ns: (.[0].metadata.namespace // ""),
@@ -129,6 +134,8 @@ def tagged:
     mod: take("mod"),
     ext: take("ext"),
     side: take("side"),
+    # Everything a product model can read, tagged with its full resource name.
+    snap: [$docs[] | select(bucket != "skip") | regentry as $r | select($r) | . + {_rtype:$r.name}],
     duplicates: $dups,
     defaulted: ([$docs[] | select(.metadata._defaultedNamespace == true)] | length),
     skipped: (

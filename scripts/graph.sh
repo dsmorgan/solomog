@@ -14,8 +14,8 @@ set -euo pipefail
 #   kagent:       controller → Agents → AgentTemplate / Harness (1.0) or declarative refs (0.10)
 #                 → ModelConfigs / RemoteMCPServers; Harness → substrate WorkerPool → worker
 #                 pods + SandboxConfig (model in lib/graph/kagent.jq)
-# Either product may be absent. When both are present, one page holds both with a view switch
-# (agentgateway | kagent | all), and cross-product edges show which kagent model/MCP traffic
+#   others:       one registry + model pair per product in lib/graph/products/ (see its README)
+# Any product may be absent. With more than one, the page has a view per product plus "all", and cross-product edges show which kagent model/MCP traffic
 # rides an agentgateway route and which routes front kagent. Click any node for its details
 # and a copy-paste `kubectl` command.
 #
@@ -86,6 +86,7 @@ OUT="${OUT:-$REPO_DIR/.solomog/graph/${CLUSTER}-${TS}.html}"
 CYTO="$REPO_DIR/scripts/lib/graph/cytoscape.min.js"
 
 [ -f "$CYTO" ] || { echo "Error: vendored graph lib missing: $CYTO" >&2; exit 1; }
+GRAPH_LIB="$REPO_DIR/scripts/lib/graph"
 KAGENT_JQ="$REPO_DIR/scripts/lib/graph/kagent.jq"
 GHOSTS_JQ="$REPO_DIR/scripts/lib/graph/ghosts.jq"
 CLASSIFY_JQ="$REPO_DIR/scripts/lib/graph/classify.jq"
@@ -95,10 +96,20 @@ INGEST_RB="$REPO_DIR/scripts/lib/graph/ingest.rb"
 [ -f "$CLASSIFY_JQ" ] || { echo "Error: graph model missing: $CLASSIFY_JQ" >&2; exit 1; }
 [ -f "$INGEST_RB" ] || { echo "Error: graph model missing: $INGEST_RB" >&2; exit 1; }
 
+[ -f "$GRAPH_LIB/merge.jq" ] || { echo "Error: graph model missing: $GRAPH_LIB/merge.jq" >&2; exit 1; }
+# shellcheck source=lib/graph/fetch.sh
+source "$GRAPH_LIB/fetch.sh"
+# One JSON + jq pair per product (lib/graph/products/README.md). GRAPH_PRODUCTS adds a directory
+# of extra products; the tests use it.
+REG="$(graph_registry "$GRAPH_LIB/products" "${GRAPH_PRODUCTS:-}")"
+SNAP_DIR="$(mktemp -d)"
+trap 'rm -rf "$SNAP_DIR"' EXIT
+
 # Sanitize raw C0 control bytes (live controllers sometimes write an unescaped newline into
 # a status field → invalid JSON → jq bails). Lossless: valid JSON escapes control chars.
 _items() {
   local out
+  if [ -f "$SNAP_DIR/$1.json" ]; then jq -c 'map(del(._rtype))' "$SNAP_DIR/$1.json"; return; fi
   out="$(kubectl --context "$CTX" get "$1" -A -o json 2>/dev/null | LC_ALL=C tr -d '\000-\037')"
   case "$out" in '') echo '[]' ;; *) printf '%s' "$out" | jq '[.items[]?]' ;; esac
 }
@@ -153,7 +164,7 @@ _load_input() {
     echo "Error: INPUT is not a file or directory: ${input}" >&2
     exit 1
   fi
-  classified="$(jq -c -f "$CLASSIFY_JQ" <<EOF
+  classified="$(jq -c --slurpfile reg <(_json "$REG") -f "$CLASSIFY_JQ" <<EOF
 $DOCS
 EOF
 )" || exit 1
@@ -181,6 +192,7 @@ EOF
   MOD="$(printf '%s' "$classified" | jq -c '.mod')"
   EXT="$(printf '%s' "$classified" | jq -c '.ext')"
   SIDE="$(printf '%s' "$classified" | jq -c '.side')"
+  printf '%s' "$classified" | jq -c '.snap' > "$SNAP_DIR/snap.json"
   defaulted="$(printf '%s' "$classified" | jq -r '.defaulted')"
   skipped="$(printf '%s' "$classified" | jq -r '.skipped[] | "    \(.kind) ×\(.count)"')"
   [ "$defaulted" != 0 ] && echo "    ${defaulted} object(s) had no namespace; treated as default"
@@ -188,8 +200,6 @@ EOF
     echo "    skipped (not drawn):"
     printf '%s\n' "$skipped"
   fi
-  other_gw="$(printf '%s' "$GW" | jq -r '[.[] | select((.spec.gatewayClassName // "") | test("agentgateway") | not) | .metadata.namespace + "/" + .metadata.name + " (" + (.spec.gatewayClassName // "no class") + ")"] | join(", ")')"
-  [ -n "$other_gw" ] && echo "    skipped Gateway (not an agentgateway class): ${other_gw}"
   echo "    objects: $(printf '%s' "$classified" | jq -r '.objects')  routes=$(printf '%s' "$RT" | jq 'length') backends=$(printf '%s' "$BE" | jq 'length') policies=$(printf '%s' "$POL" | jq 'length') models=$(printf '%s' "$MOD" | jq 'length') identity=$(printf '%s' "$IDC" | jq 'length')"
   if [ "$HONOR_STATUS" = true ]; then
     echo "    coloring nodes from status in the files (exported). That status was not re-evaluated." >&2
@@ -221,7 +231,10 @@ fi
 CRDS="$(kubectl --context "$CTX" get crd -o name 2>/dev/null | sed 's|^.*/||')"
 _has_crd() { printf '%s\n' "$CRDS" | grep -qx "$1"; }
 
-echo "==> Snapshotting agentgateway / kagent / substrate config on '${CLUSTER}'"
+echo "==> Snapshotting gateway / kagent / substrate config on '${CLUSTER}'"
+graph_fetch "$CTX" "$SNAP_DIR" "$REG" "$CRDS"
+find "$SNAP_DIR" -name '*.json' -print0 | xargs -0 jq -c -s 'add // []' > "$SNAP_DIR/snap.tmp"
+mv "$SNAP_DIR/snap.tmp" "$SNAP_DIR/snap.json"
 GW="$(_items gateways.gateway.networking.k8s.io)"
 RT="$(_items httproutes.gateway.networking.k8s.io)"
 POL="$(jq -s 'add' <(_tagged enterpriseagentgatewaypolicies.enterpriseagentgateway.solo.io) <(_tagged agentgatewaypolicies.agentgateway.dev))"
@@ -267,27 +280,48 @@ if [ "$HAS_KAGENT" = true ] || [ "$HAS_SUBSTRATE" = true ]; then
 fi
 fi
 
-GWNAMES="$(echo "$GW" | jq -r '[.[]|select((.spec.gatewayClassName // "")|test("agentgateway"))|.metadata.name]|join(",")')"
+# ── Which product owns each Gateway and route (lib/graph/ownership.jq). ─────────
+jq -c -n --slurpfile snap "$SNAP_DIR/snap.json" --slurpfile reg <(_json "$REG") \
+  -f "$GRAPH_LIB/ownership.jq" > "$SNAP_DIR/own.json"
+PRESENT="$(jq -r '.present[]' "$SNAP_DIR/own.json")"
+ALL_GW="$GW"
+# The agentgateway half gets only what agentgateway owns, so another gateway's routes don't
+# surface as unused agentgateway config.
+_owned_gw() { jq -c --slurpfile own "$SNAP_DIR/own.json" 'map(select($own[0].gateways[.metadata.namespace+"/"+.metadata.name]=="agentgateway"))'; }
+_owned_rt() { jq -c --arg t "$1" --slurpfile own "$SNAP_DIR/own.json" \
+  'map(select(($own[0].routes[$t+" "+.metadata.namespace+"/"+.metadata.name] // ["agentgateway"]) | index("agentgateway")))'; }
+_owned_ls() { jq -c --slurpfile own "$SNAP_DIR/own.json" 'map(select(
+  ($own[0].gateways[(.spec.parentRef.namespace // .metadata.namespace)+"/"+(.spec.parentRef.name // "")] // $own[0].fallback)=="agentgateway"))'; }
+GW="$(_json "$ALL_GW" | _owned_gw)"
+RT="$(_json "$RT" | _owned_rt httproutes.gateway.networking.k8s.io)"
+GRT="$(_json "$GRT" | _owned_rt grpcroutes.gateway.networking.k8s.io)"
+LS="$(_json "$LS" | _owned_ls)"; ELS="$(_json "$ELS" | _owned_ls)"
+other_gw="$(jq -r '[.gateways|to_entries[]|select(.value=="other")|.key]|join(", ")' "$SNAP_DIR/own.json")"
+[ -n "$other_gw" ] && echo "    skipped Gateway (its GatewayClass belongs to no product graph knows): ${other_gw}"
+other_rt="$(jq -r '[.routes|to_entries[]|select(.value==["other"])|.key|split(" ")[1]]|join(", ")' "$SNAP_DIR/own.json")"
+[ -n "$other_rt" ] && echo "    skipped route (attached only to a skipped Gateway): ${other_rt}"
+
+GWNAMES="$(echo "$GW" | jq -r '[.[]|.metadata.name]|join(",")')"
 HAS_AGW=true; [ -z "$GWNAMES" ] && HAS_AGW=false
 # A file render with routes, backends, or policies is still a picture when no Gateway
 # was included. On a cluster, those objects without an agentgateway Gateway belong to
-# some other gateway and are left out.
+# some other gateway and are left out. The kinds other products share (routes, AuthConfig,
+# ServiceEntry) count only when no other product claims the files.
 if [ "$FILE_MODE" = true ] && [ "$HAS_AGW" = false ]; then
-  draw_n="$(jq -s 'add | length' \
-    <(_json "$RT") <(_json "$POL") <(_json "$BE") <(_json "$GRT") <(_json "$LS") <(_json "$ELS") \
-    <(_json "$SE") <(_json "$PAR") <(_json "$IDC") <(_json "$MOD") <(_json "$EXT") <(_json "$SIDE"))"
+  draw_n="$(jq -s 'add | length' <(_json "$POL") <(_json "$BE") <(_json "$PAR") <(_json "$IDC") <(_json "$MOD") <(_json "$SIDE"))"
+  [ -z "$PRESENT" ] && draw_n="$((draw_n + $(jq -s 'add | length' <(_json "$RT") <(_json "$GRT") <(_json "$LS") <(_json "$ELS") <(_json "$SE") <(_json "$EXT"))))"
   [ "$draw_n" != 0 ] && HAS_AGW=true
 fi
-if [ "$HAS_AGW" = false ] && [ "$HAS_KAGENT" = false ] && [ "$HAS_SUBSTRATE" = false ]; then
+if [ "$HAS_AGW" = false ] && [ "$HAS_KAGENT" = false ] && [ "$HAS_SUBSTRATE" = false ] && [ -z "$PRESENT" ]; then
+  known="$(printf '%s' "$REG" | jq -r '[.[]|select(.label)|.label]|join(", ")')"
   if [ "$FILE_MODE" = true ]; then
     echo "Error: nothing to graph in '${INPUT}'." >&2
     exit 1
   fi
-  echo "No agentgateway Gateways, kagent, or Agent Substrate on '${CLUSTER}' — nothing to graph." >&2
+  echo "Nothing to graph on '${CLUSTER}': no config for ${known}, or Agent Substrate." >&2
   exit 0
 fi
-# No agentgateway Gateway on a cluster → leave its half empty, so HTTPRoutes / backends
-# that belong to some other gateway (kgateway, Istio) don't surface as unused agentgateway config.
+# No agentgateway Gateway on a cluster → leave its half empty.
 if [ "$HAS_AGW" = false ]; then
   GW="[]"; RT="[]"; POL="[]"; BE="[]"
   GRT="[]"; LS="[]"; ELS="[]"; SE="[]"; PAR="[]"; IDC="[]"; MOD="[]"; EXT="[]"; SIDE="[]"
@@ -376,7 +410,7 @@ if [ "$DUMP" = "true" ]; then
       echo "    ${gw_ns}/${gw_name} (pod ${pod}): dump unavailable — will fall back" >&2
     fi
   done <<EOF
-$(echo "$GW" | jq -r '.[]|select((.spec.gatewayClassName // "")|test("agentgateway"))|[.metadata.namespace,.metadata.name]|@tsv')
+$(echo "$GW" | jq -r '.[]|[.metadata.namespace,.metadata.name]|@tsv')
 EOF
 fi
 
@@ -397,262 +431,19 @@ elif [ -z "$VERSION" ] && [ "$HAS_AGW" = true ]; then
 fi
 
 # Loaded (ns/name) sets from all dumps — union across gateways.
-LOADED="$(jq -cn --argjson dumps "$DUMPS" '
-  def route_keys:
-    [.[] | .binds[]? | (.listeners // {}) | to_entries[]? | (.value.routes // {}) | to_entries[]?
-     | .value | select(.name != null)
-     | ((.namespace // "") + "/" + .name)];
-  # Plain Service backendRefs never appear in .backends — the dump records them inline on each
-  # route as service.name "<ns>/<svc>.<ns>.svc.cluster.local". Collect those as ns/svc.
-  def service_keys:
-    [.[] | .binds[]? | (.listeners // {}) | to_entries[]? | (.value.routes // {}) | to_entries[]?
-     | .value.backends[]? | .service.name? | select(type=="string")
-     | split("/") as $p | select(($p|length)==2)
-     | ($p[1] | split(".")) as $h | $h[1] + "/" + $h[0]];
-  def backend_keys:
-    [.[] | .backends[]? | .backend // {} | to_entries[]? | .value
-     | select(type=="object" and (.name|type)=="string")
-     | ((.namespace // "") + "/" + .name)];
-  def policy_keys:
-    [.[] | .policies[]? | . as $p
-     | (
-         (if ($p.name|type)=="object" and ($p.name.name|type)=="string"
-          then [($p.name.namespace // "") + "/" + $p.name.name] else [] end)
-         + ( ($p.key // "") as $k
-             | if ($k|startswith("traffic/")) or ($k|startswith("agw-enterprise-policy/"))
-               then ($k|split(":")[0]|split("/")) as $parts
-                    | if ($parts|length)>=3 then [$parts[1]+"/"+$parts[2]] else [] end
-               elif ($k|test("^[^/]+/[^/]+:"))
-               then ($k|split(":")[0]|split("/")) as $parts
-                    | if ($parts|length)>=2 then [$parts[0]+"/"+$parts[1]] else [] end
-               else [] end)
-       )[] ];
-  ($dumps | [.[]]) as $all
-  | {
-      routes:   ($all | route_keys   | unique),
-      backends: ($all | backend_keys | unique),
-      services: ($all | service_keys | unique),
-      policies: ($all | policy_keys  | unique),
-      hasDump:  (($dumps|length) > 0)
-    }
-')"
+LOADED="$(jq -cn --argjson dumps "$DUMPS" -f "$GRAPH_LIB/loaded.jq")"
 
 # ── Build Cytoscape elements (nodes + edges) from the snapshot. ─────────────────
 DATA="$(jq -cn -L "$REPO_DIR/scripts/lib/graph" \
-  --argjson gw "$GW" --slurpfile rt <(_json "$RT") --slurpfile pol <(_json "$POL") --slurpfile be <(_json "$BE") \
-  --slurpfile pods <(_json "$PODS") --slurpfile deps <(_json "$DEPS") --argjson gc "$GC" \
+  --slurpfile gw <(_json "$GW") --slurpfile rt <(_json "$RT") --slurpfile pol <(_json "$POL") --slurpfile be <(_json "$BE") \
+  --slurpfile pods <(_json "$PODS") --slurpfile deps <(_json "$DEPS") --slurpfile gc <(_json "$GC" | jq -c --slurpfile own "$SNAP_DIR/own.json" 'map(select(($own[0].classes[.metadata.name] // "agentgateway")=="agentgateway"))') \
   --slurpfile grt <(_json "$GRT") --slurpfile ls <(_json "$LS") --slurpfile els <(_json "$ELS") \
   --slurpfile se <(_json "$SE") --slurpfile par <(_json "$PAR") --slurpfile idc <(_json "$IDC") \
   --slurpfile mod <(_json "$MOD") --slurpfile ext <(_json "$EXT") --slurpfile side <(_json "$SIDE") \
   --argjson loaded "$LOADED" \
   --arg cluster "$CLUSTER" --arg edition "$EDITION" \
   --arg version "$VERSION" --arg versionSource "$VERSION_SOURCE" --arg gitRevision "$GIT_REVISION" \
-  --arg honorStatus "$HONOR_STATUS" --arg fileMode "$FILE_MODE" '
-  include "agw";
-  $rt[0] as $rt | $pol[0] as $pol | $be[0] as $be | $pods[0] as $pods | $deps[0] as $deps
-  | $grt[0] as $grt | $ls[0] as $ls | $els[0] as $els | $se[0] as $se | $par[0] as $par
-  | $idc[0] as $idc | $mod[0] as $mod | $ext[0] as $ext | $side[0] as $side |
-  def cond(t): [.status.conditions[]?|select(.type==t).status];
-  def stat(t): if honor|not then "na" else (cond(t) as $c | if ($c|length)==0 then "na" elif ($c|all(.=="True")) then "ok" else "bad" end) end;
-  def rstat:
-    if honor|not then "na" else (
-    ([.status.parents[]?.conditions[]?|select(.type=="Accepted").status]) as $a
-    | ([.status.parents[]?.conditions[]?|select(.type=="ResolvedRefs").status]) as $r
-    | if ($a|length)==0 then "na" elif (($a|all(.=="True")) and ($r|all(.=="True"))) then "ok" else "bad" end) end;
-  # Policies use the Gateway-API GEP-713 PolicyStatus shape: conditions live under
-  # .status.ancestors[].conditions[] (Accepted + Attached), NOT .status.conditions.
-  def pconds: [.status.ancestors[]?.conditions[]?];
-  def pstat: if honor|not then "na" else (pconds as $c | if ($c|length)==0 then "na" elif ($c|any(.status!="True")) then "bad" else "ok" end) end;
-  def aggregate_refs($relation):
-    group_by(.data.source+"|"+.data.target)
-    | map(length as $n | .[0]
-      | .data.refCount=$n
-      | .data.relation=$relation
-      | .data.rel=($relation+(if $n>1 then " ×"+($n|tostring) else "" end)));
-  # Map a node ns/name into loaded=true|false|na from the dump-derived sets.
-  # Capture $id before piping into index — inside index(...), `.` would be $keys.
-  def mark_loaded($keys):
-    (.ns+"/"+ .name) as $id
-    | if ($loaded.hasDump|not) then "na"
-      elif (($keys | index($id)) != null) then "true"
-      else "false" end;
-
-  ($gw | map(select((.spec.gatewayClassName // "")|test("agentgateway")))) as $gws
-  | ($gws | map(.metadata.name)) as $gwnames
-  | ($gwnames[0] // "agw") as $gw0
-
-  # Backends: union of CR backends + route backendRefs + policy backendRefs. Full Kubernetes
-  # resource identity keeps same-named enterprise/community CRs as separate graph nodes.
-  | ([ ($rt[] | .metadata.namespace as $rns | .spec.rules[]?.backendRefs[]?
-         | . as $ref
-         | {key:($ref|backend_key($rns; "service")), ns:(.namespace // $rns), name:.name,
-            rtype:($ref|backend_rtype("service")), cr:false}),
-       ($pol[] | .metadata.namespace as $pns | .. | objects | .backendRef?
-         | select(type=="object" and .name? != null) | . as $ref
-         | {key:($ref|backend_key($pns; "agentgatewaybackends.agentgateway.dev")),
-            ns:(.namespace // $pns), name:.name,
-            rtype:($ref|backend_rtype("agentgatewaybackends.agentgateway.dev")), cr:false}),
-       ($pol[] | .metadata.namespace as $pns | .spec.targetRefs[]?
-         | select((.kind // "")=="Service" or ((.kind // "")|test("Backend"))) | . as $ref
-         | {key:($ref|backend_key($pns; "service")), ns:(.namespace // $pns), name:.name,
-            rtype:($ref|backend_rtype("service")), cr:false}),
-       ($grt[] | .metadata.namespace as $rns | .spec.rules[]?.backendRefs[]?
-         | . as $ref
-         | {key:($ref|backend_key($rns; "service")), ns:(.namespace // $rns), name:.name,
-            rtype:($ref|backend_rtype("service")), cr:false}),
-       ($mod[] | .metadata.namespace as $ns
-         | (.spec.custom.backendRef, .spec.virtualModel.callout.backendRef)
-         | select(type=="object" and .name? != null) | . as $ref
-         | {key:($ref|backend_key($ns; "service")), ns:(.namespace // $ns), name:.name,
-            rtype:($ref|backend_rtype("service")), cr:false}),
-       ($idc[] | .metadata.namespace as $ns
-         | .spec.trust.issuers[]? | (.discovery.backendRef, .jwks.remote.backendRef)
-         | select(type=="object" and .name? != null) | . as $ref
-         | {key:($ref|backend_key($ns; "service")), ns:(.namespace // $ns), name:.name,
-            rtype:($ref|backend_rtype("service")), cr:false}),
-       ($be[] | {key:(._rtype+":"+.metadata.namespace+"/"+.metadata.name),
-                 ns:.metadata.namespace, name:.metadata.name, origin:(._source // null),
-                 cr:true, btype:((.spec|keys|map(select(.!="policies"))|first)//"?"), rtype:._rtype,
-                 status:stat("Accepted"), conds:(if honor then [.status.conditions[]?|(.type+"="+.status)] else ["(status not evaluated)"] end)}) ]
-     | group_by(.key) | map((map(select(.cr)) | first) // add)) as $backends
-
-  # control-plane deployments (enterprise-agentgateway + its sidecar services)
-  | ($deps | map(select(.metadata.name=="enterprise-agentgateway" or (.metadata.name|endswith("-enterprise-agentgateway"))))) as $cp
-  # GatewayClass(es) the agentgateway Gateways reference
-  | ($gws | map(.spec.gatewayClassName) | unique) as $classes
-  # is the core control plane present? (drives the control-plane compound + its edges)
-  | ($cp | any(.metadata.name=="enterprise-agentgateway")) as $hasCP
-
-  | {
-      cluster:$cluster, edition:$edition, gateways:$gwnames, fileMode:($fileMode=="true"),
-      version:$version, versionSource:$versionSource, gitRevision:$gitRevision,
-      elements: (
-        # ── Gateway nodes (data plane) ──
-        [ $gws[] | {data:{
-            id:("gateway:"+.metadata.namespace+"/"+.metadata.name), label:.metadata.name,
-            kind:"Gateway", role:"dataplane", plane:"data", ns:.metadata.namespace, name:.metadata.name,
-            status:stat("Programmed"), rtype:"gateway", loaded:"na",
-            origin:(._source // null),
-            kubectl:("kubectl get gateway "+.metadata.name+" -n "+.metadata.namespace+" -o yaml"),
-            detail:{ class:.spec.gatewayClassName, address:(if honor then (.status.addresses[0].value//"-") else "-" end),
-                     listeners:[.spec.listeners[]|(.protocol+"/"+(.port|tostring)+" ("+(.hostname//"*")+")")],
-                     conditions:(if honor then [.status.conditions[]?|(.type+"="+.status)] else ["(status not evaluated)"] end) } }} ]
-
-        # ── Control-plane deployment nodes (control plane) ──
-        + [ $cp[] | {data:{
-            id:("deploy:"+.metadata.namespace+"/"+.metadata.name), label:.metadata.name,
-            kind:"Deployment", role:"controlplane", plane:"control", ns:.metadata.namespace, name:.metadata.name,
-            aux:(.metadata.name != "enterprise-agentgateway"),
-            status:(if honor|not then "na" elif (.status.readyReplicas//0)==(.status.replicas//0) and (.status.replicas//0)>0 then "ok" else "bad" end),
-            rtype:"deploy", loaded:"na",
-            origin:(._source // null),
-            kubectl:("kubectl get deploy "+.metadata.name+" -n "+.metadata.namespace+" -o yaml"),
-            detail:{ ready:((.status.readyReplicas//0|tostring)+"/"+(.status.replicas//0|tostring)) } }} ]
-
-        # ── GatewayClass node(s) + the real chain: ──
-        #   Gateway --gatewayClassName--> GatewayClass --controllerName--> control plane --manages--> Gateway
-        + [ $classes[] as $cn | ($gc[]|select(.metadata.name==$cn)) as $gcx | {data:{
-            id:("gatewayclass:"+$cn), label:$cn, kind:"GatewayClass", role:"class", name:$cn, ns:"(cluster-scoped)",
-            status:(if honor|not then "na" else ([$gcx.status.conditions[]?|select(.type=="Accepted").status] as $c
-                     | if ($c|length)==0 then "na" elif ($c|all(.=="True")) then "ok" else "bad" end) end),
-            rtype:"gatewayclass", loaded:"na", origin:(($gcx // {})._source // null),
-            kubectl:("kubectl get gatewayclass "+$cn+" -o yaml"),
-            detail:{ controllerName:($gcx.spec.controllerName//"-"),
-                     conditions:(if honor then [$gcx.status.conditions[]?|(.type+"="+.status)] else ["(status not evaluated)"] end) } }} ]
-        + [ $gws[] | {data:{
-            id:("e:class:"+.metadata.namespace+":"+.metadata.name), source:("gateway:"+.metadata.namespace+"/"+.metadata.name),
-            target:("gatewayclass:"+.spec.gatewayClassName), rel:"gatewayClassName" }} ]
-        + (if $hasCP then ($cp[]|select(.metadata.name=="enterprise-agentgateway")) as $d |
-            ([ $classes[] as $cn | {data:{ id:("e:ctrl:"+$cn), source:("gatewayclass:"+$cn),
-                 target:("deploy:"+$d.metadata.namespace+"/enterprise-agentgateway"), rel:"controllerName" }} ]
-             + [ $gws[] as $g | {data:{ id:("e:manages:"+$g.metadata.name),
-                 source:("deploy:"+$d.metadata.namespace+"/enterprise-agentgateway"),
-                 target:("gateway:"+$g.metadata.namespace+"/"+$g.metadata.name), rel:"manages" }} ])
-           else [] end)
-
-        # ── Data-plane pod nodes (labelled with the gateway name) + edge ──
-        + [ $pods[] | select(.metadata.labels["gateway.networking.k8s.io/gateway-name"] as $g | $g != null and ($gwnames|index($g))) | {data:{
-            id:("pod:"+.metadata.namespace+"/"+.metadata.name), label:.metadata.name,
-            kind:"Pod", role:"dataplane", plane:"data", ns:.metadata.namespace, name:.metadata.name,
-            status:(if honor|not then "na" elif .status.phase=="Running" then "ok" else "bad" end), rtype:"pod", loaded:"na",
-            origin:(._source // null),
-            kubectl:("kubectl get pod "+.metadata.name+" -n "+.metadata.namespace+" -o yaml"),
-            detail:{ phase:.status.phase, node:(.spec.nodeName//"-") } }} ]
-        + [ $pods[] | (.metadata.labels["gateway.networking.k8s.io/gateway-name"]) as $g
-            | select($g != null and ($gwnames|index($g)))
-            | {data:{ id:("e:pod:"+.metadata.namespace+":"+.metadata.name),
-                      source:("gateway:"+.metadata.namespace+"/"+$g), target:("pod:"+.metadata.namespace+"/"+.metadata.name), rel:"pod" }} ]
-
-        # ── HTTPRoute nodes (ALL — including ones not attached to a known Gateway, so
-        #    orphans surface) + parentRef edges (drawn only to Gateways that exist) ──
-        + [ $rt[] | {data:{
-            id:("httproute:"+.metadata.namespace+"/"+.metadata.name), label:.metadata.name,
-            kind:"HTTPRoute", role:"route", ns:.metadata.namespace, name:.metadata.name,
-            status:rstat, rtype:"httproute",
-            loaded:({ns:.metadata.namespace, name:.metadata.name} | mark_loaded($loaded.routes)),
-            origin:(._source // null),
-            kubectl:("kubectl get httproute "+.metadata.name+" -n "+.metadata.namespace+" -o yaml"),
-            detail:{ hostnames:([.spec.hostnames[]?]|if length==0 then ["*"] else . end),
-                     paths:([.spec.rules[]?.matches[]?.path.value]|unique|map(select(.!=null))),
-                     conditions:(if honor then [.status.parents[]?.conditions[]?|(.type+"="+.status)] else ["(status not evaluated)"] end) } }} ]
-        + [ $rt[] | .metadata.namespace as $rns | .metadata.name as $rn
-            | .spec.parentRefs[]? | select(.name as $p | $gwnames|index($p))
-            | {data:{ id:("e:parent:"+$rns+":"+$rn+":"+.name), source:("httproute:"+$rns+"/"+$rn),
-                      target:("gateway:"+((.namespace)//$rns)+"/"+.name), rel:"parentRef", refKind:"Gateway" }} ]
-
-        # ── Backend nodes + backendRef edges from routes ──
-        + [ $backends[] | {data:{
-            # A plain Kubernetes Service named in a backendRef is a Gateway-API backend, but not an
-            # agentgateway Backend CR — draw it as its own kind so the two aren'"'"'t confused.
-            id:("backend:"+.key), label:.name, kind:(if (.rtype // "service")=="service" then "Service" else "Backend" end),
-            role:(if .cr then "backend" else "external" end), ns:.ns, name:.name,
-            status:(.status // "na"), rtype:(.rtype // "service"),
-            # Service: found on a loaded route → true; otherwise "na", not false — a Service used
-            # only by a policy (e.g. a JWKS fetch) is not recorded on any route.
-            loaded:(if (.rtype // "service")=="service"
-                    then ({ns:.ns, name:.name} | mark_loaded($loaded.services) | if .=="false" then "na" else . end)
-                    else ({ns:.ns, name:.name} | mark_loaded($loaded.backends)) end),
-            origin:(.origin // null),
-            kubectl:(if .cr then ("kubectl get "+(.rtype)+" "+.name+" -n "+.ns+" -o yaml")
-                     elif (.rtype // "service")=="service" then ("kubectl get service "+.name+" -n "+.ns+" -o yaml")
-                     else ("kubectl get "+(.rtype)+" "+.name+" -n "+.ns+" -o yaml   # referenced, but no such object") end),
-            detail:{ resource:(.rtype // "service"), type:(.btype // "-"),
-                     declared:(if .cr then "CR" else "route/policy ref" end),
-                     conditions:(.conds // []) } }} ]
-        + ([ $rt[] | .metadata.namespace as $rns | .metadata.name as $rn
-            | .spec.rules[]?.backendRefs[]? | . as $ref
-            | {data:{ id:("e:be:"+$rns+":"+$rn+":"+($ref|backend_key($rns; "service"))),
-                      source:("httproute:"+$rns+"/"+$rn),
-                      target:("backend:"+($ref|backend_key($rns; "service"))) }} ]
-           | aggregate_refs("backendRef"))
-
-        # ── Policy nodes + targetRef edges + backendRef (jwks) edges ──
-        + [ $pol[] | {data:{
-            id:("policy:"+.metadata.namespace+"/"+.metadata.name), label:.metadata.name,
-            kind:.kind, role:"policy", ns:.metadata.namespace, name:.metadata.name,
-            status:pstat, rtype:._rtype,
-            loaded:({ns:.metadata.namespace, name:.metadata.name} | mark_loaded($loaded.policies)),
-            origin:(._source // null),
-            kubectl:("kubectl get "+._rtype+" "+.metadata.name+" -n "+.metadata.namespace+" -o yaml"),
-            detail:{ targets:[.spec.targetRefs[]?|(.kind+"/"+.name)],
-                     conditions:(if honor|not then ["(status not evaluated)"] else
-                                 (( [pconds[] | .type+"="+.status+(if .status!="True" then " — "+(.reason//"")+": "+(.message//"") else "" end)] )
-                                 | if length==0 then ["(none reported)"] else . end) end) } }} ]
-        + [ $pol[] | .metadata.namespace as $pns | .metadata.name as $pn
-            | .spec.targetRefs[]? | . as $ref
-            | {data:{ id:("e:target:"+$pns+":"+$pn+":"+($ref.kind // "Object")+":"+($ref.namespace // $pns)+":"+$ref.name),
-                      source:("policy:"+$pns+"/"+$pn),
-                      target:($ref|target_id($pns)),
-                      rel:"targetRef", refKind:($ref.kind // "Object") }} ]
-        + ([ $pol[] | .metadata.namespace as $pns | .metadata.name as $pn
-            | .. | objects | .backendRef? | select(type=="object" and .name? != null) | . as $ref
-            | {data:{ id:("e:polbe:"+$pns+":"+$pn+":"+($ref|backend_key($pns; "agentgatewaybackends.agentgateway.dev"))),
-                      source:("policy:"+$pns+"/"+$pn),
-                      target:("backend:"+($ref|backend_key($pns; "agentgatewaybackends.agentgateway.dev"))) }} ]
-           | aggregate_refs("uses"))
-        + agw_extra($grt; $ls; $els; $se; $par; $idc; $mod; $ext; $side; $deps; $gc; $pol; $be)
-      )
-    }')"
+  --arg honorStatus "$HONOR_STATUS" --arg fileMode "$FILE_MODE" -f "$GRAPH_LIB/agentgateway.jq")"
 
 # No agentgateway → drop its half (the jq above still emits an empty frame).
 [ "$HAS_AGW" = false ] && DATA="$(printf '%s' "$DATA" | jq -c '.elements=[]')"
@@ -666,7 +457,7 @@ if [ "$HAS_KAGENT" = true ] || [ "$HAS_SUBSTRATE" = true ]; then
     --arg fileMode "$FILE_MODE" --arg honorStatus "$HONOR_STATUS" \
     --slurpfile kobjs <(_json "$KOBJS") --slurpfile deps <(_json "$DEPS") --slurpfile pods <(_json "$PODS") \
     --slurpfile svcs <(_json "$SVCS") \
-    --slurpfile gws <(echo "$GW" | jq '[.[]|select((.spec.gatewayClassName // "")|test("agentgateway"))]') \
+    --slurpfile gws <(_json "$GW") \
     --slurpfile rts <(_json "$RT") --slurpfile bes <(_json "$BE"))"
 fi
 KAGENT_VERSION="$(printf '%s' "$KDATA" | jq -r '.kagentVersion')"
@@ -691,18 +482,37 @@ fi
 DATA="$(jq -cn -f "$GHOSTS_JQ" \
   --arg fileMode "$FILE_MODE" \
   --slurpfile data <(_json "$DATA") \
-  --slurpfile gw <(_json "$GW") \
+  --slurpfile gw <(_json "$ALL_GW") \
   --slurpfile rt <(_json "$RT") \
   --slurpfile svcs <(_json "$SVCS"))"
+
+# ── Product models (lib/graph/products/<id>.jq), merged onto the same canvas. ──────
+if [ -n "$PRESENT" ]; then
+  for p in $PRESENT; do
+    model="$GRAPH_LIB/products/$p.jq"
+    [ -f "$model" ] || model="${GRAPH_PRODUCTS:-}/$p.jq"
+    [ -f "$model" ] || { echo "Error: product '$p' has a registry but no model ($p.jq)" >&2; exit 1; }
+    jq -c -n -L "$GRAPH_LIB" --arg fileMode "$FILE_MODE" --arg honorStatus "$HONOR_STATUS" \
+      --slurpfile snap "$SNAP_DIR/snap.json" --slurpfile own "$SNAP_DIR/own.json" -f "$model" > "$SNAP_DIR/model.out"
+    jq -c --arg id "$p" '{id:$id} + .' "$SNAP_DIR/model.out" >> "$SNAP_DIR/models.jsonl"
+    jq -r --arg l "$(printf '%s' "$REG" | jq -r --arg id "$p" '.[]|select(.id==$id)|.label')" \
+      '"    \($l): edition=\(.edition // "-"), version=\(.version // "" | if .=="" then "unknown" else . end), objects=\(.objs|length)"' "$SNAP_DIR/model.out"
+    undrawn="$(jq -r '.skipped // [] | group_by(.) | map("\(.[0]) ×\(length)") | join(", ")' "$SNAP_DIR/model.out")"
+    [ -n "$undrawn" ] && echo "      not drawn: ${undrawn}"
+  done
+  DATA="$(jq -cn -L "$GRAPH_LIB" --arg fileMode "$FILE_MODE" --arg honorStatus "$HONOR_STATUS" \
+    --slurpfile data <(_json "$DATA") --slurpfile models <(jq -s . "$SNAP_DIR/models.jsonl") \
+    --slurpfile snap "$SNAP_DIR/snap.json" --slurpfile reg <(_json "$REG") -f "$GRAPH_LIB/merge.jq")"
+  KDATA="$(jq -c --slurpfile d <(_json "$DATA") '.objs += $d[0].objs' <(_json "$KDATA"))"
+  DATA="$(_json "$DATA" | jq -c 'del(.objs)')"
+fi
 
 # Prune edges whose endpoints don't exist (a ghost node is added above for a ref that
 # points at nothing; a Gateway that exists but is not agentgateway is left dangling on
 # purpose and dropped here). Keeps Cytoscape from erroring on edges with unknown source/target.
-DATA="$(printf '%s' "$DATA" | jq '
-  ([.elements[]|select(.data.source|not)|.data.id]) as $ids
-  | .elements |= map(
-      (.data.source) as $s | (.data.target) as $t
-      | select(($s|not) or (($ids|index($s)) and ($ids|index($t)))))')"
+DATA="$(printf '%s' "$DATA" | jq -c '
+  ([.elements[]|select(.data.source|not)|{key:.data.id, value:true}]|from_entries) as $ids
+  | .elements |= map(select((.data.source|not) or ($ids[.data.source] and $ids[.data.target])))')"
 NODE_N="$(printf '%s' "$DATA" | jq '[.elements[]|select(.data.source|not)]|length')"
 EDGE_N="$(printf '%s' "$DATA" | jq '[.elements[]|select(.data.source)]|length')"
 GHOST_N="$(printf '%s' "$DATA" | jq '[.elements[]|select(.data.ghost==true)]|length')"
@@ -717,48 +527,10 @@ echo "    ${NODE_N} node(s), ${EDGE_N} edge(s)${ghost_note}"
 EXTRAS="$(jq -s 'add // []' \
   <(_json "$GRT") <(_json "$LS") <(_json "$ELS") <(_json "$SE") <(_json "$PAR") \
   <(_json "$IDC") <(_json "$MOD") <(_json "$EXT") <(_json "$SIDE"))"
-MANIFESTS="$(jq -n --slurpfile data <(_json "$DATA") --argjson gws "$GW" --slurpfile rts <(_json "$RT") --argjson gcs "$GC" \
+MANIFESTS="$(jq -n --slurpfile data <(_json "$DATA") --slurpfile gws <(_json "$GW") --slurpfile rts <(_json "$RT") --slurpfile gcs <(_json "$GC") \
   --slurpfile deps <(_json "$DEPS") --slurpfile pods <(_json "$PODS") --slurpfile bes <(_json "$BE") --slurpfile pols <(_json "$POL") \
   --slurpfile extras <(_json "$EXTRAS") \
-  --slurpfile kobjs <(printf '%s' "$KDATA" | jq '.objs') '
-  def redact:
-    if type == "object" then
-      with_entries(
-        if ((.value | type) == "string") and (.key | test("^(accessKey|secretKey|sessionToken|apiKey|api_key|token|password|clientSecret|authorization)$"))
-        then .value = "<redacted>"
-        elif ((.key == "data") or (.key == "stringData")) and ((.value | type) == "object")
-        then .value |= with_entries(.value = (if (.value | type) == "object" or (.value | type) == "array" then .value else "<redacted>" end))
-        else .value |= redact end)
-    elif type == "array" then map(redact)
-    else . end;
-  $data[0] as $data | $rts[0] as $rts | $deps[0] as $deps | $pods[0] as $pods | $bes[0] as $bes
-  | $pols[0] as $pols | $kobjs[0] as $kobjs | $extras[0] as $extras
-  | ($data.elements | map(select(.data.source|not) | .data)) as $nodes
-  | reduce $nodes[] as $n ({};
-      ($n.rtype) as $k | ($n.ns) as $ns | ($n.name) as $nm | ($n.id) as $id
-      | (( if   ($id|startswith("k:")) then $kobjs[$id]
-           elif $k=="gateway"      then first($gws[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif $k=="httproute"    then first($rts[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif $k=="gatewayclass" then first($gcs[]|select(.metadata.name==$nm))
-           elif $k=="deploy"       then first($deps[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif $k=="pod"          then first($pods[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif ($k|test("backend")) then first($bes[]|select(._rtype==$k and .metadata.namespace==$ns and .metadata.name==$nm))
-           elif ($k|test("polic"))   then first($pols[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           else null end )
-         # first() of no match is empty, and empty resets a reduce. Coalesce to null.
-         // (first($extras[] | select(._rtype==$k and ((.metadata.namespace // "(cluster-scoped)")==$ns) and .metadata.name==$nm)) // null)
-         ) as $obj
-      # Drop kubectl'"'"'s last-applied-configuration bookkeeping annotation (a redundant
-      # serialized copy of the object). It'"'"'s huge noise and — because it'"'"'s stored with a
-      # trailing newline — YAML-serializes to a blank line + lone "'"'"'" that reads like a
-      # stray comma. Strip it from BOTH raw and clean (clean stripped it already); drop the
-      # annotations map entirely if it was the only key.
-      | if $obj != null then .[$id]=($obj
-            | del(._rtype, ._source, .metadata._defaultedNamespace)
-            | redact
-            | del(.metadata.annotations."kubectl.kubernetes.io/last-applied-configuration")
-            | if ((.metadata.annotations // {}) | length)==0 then del(.metadata.annotations) else . end)
-          else . end)')"
+  --slurpfile kobjs <(printf '%s' "$KDATA" | jq '.objs') -f "$GRAPH_LIB/manifests.jq")"
 
 RAW_YAML="$(printf '%s' "$MANIFESTS" | ruby -ryaml -rjson -e 'h=JSON.parse(STDIN.read);print JSON.generate(h.transform_values{|v| YAML.dump(v)})' 2>/dev/null || echo '{}')"
 if command -v kubectl-neat >/dev/null 2>&1; then
@@ -790,7 +562,8 @@ else
     map_values(clean)' \
     | ruby -ryaml -rjson -e 'h=JSON.parse(STDIN.read);print JSON.generate(h.transform_values{|v| YAML.dump(v)})' 2>/dev/null || echo '{}')"
 fi
-YAML_MAP="$(jq -n --argjson raw "$RAW_YAML" --argjson clean "$CLEAN_YAML" --arg by "$CLEAN_BY" '
+YAML_MAP="$(jq -n --slurpfile raw <(_json "$RAW_YAML") --slurpfile clean <(_json "$CLEAN_YAML") --arg by "$CLEAN_BY" '
+  $raw[0] as $raw | $clean[0] as $clean |
   reduce ($raw|keys[]) as $k ({}; .[$k]={raw:$raw[$k], clean:($clean[$k] // ""), cleanBy:$by})')"
 echo "    manifests embedded for $(printf '%s' "$YAML_MAP" | jq 'length') node(s)  (clean via ${CLEAN_BY})"
 
@@ -824,6 +597,11 @@ fi
 [ "$HAS_AGW" = true ] && SUBTITLE="${SUBTITLE} · agentgateway (${EDITION})${VERSION:+ ${VERSION}}"
 [ "$HAS_KAGENT" = true ] && SUBTITLE="${SUBTITLE} · kagent${KAGENT_EDITION:+ (${KAGENT_EDITION})}${KAGENT_VERSION:+ ${KAGENT_VERSION}}"
 [ "$HAS_SUBSTRATE" = true ] && SUBTITLE="${SUBTITLE} · substrate${SUBSTRATE_VERSION:+ ${SUBSTRATE_VERSION}}"
+if [ -n "$PRESENT" ]; then
+  SUBTITLE="${SUBTITLE}$(jq -r --slurpfile reg <(_json "$REG") '.id as $id | " · " + first($reg[0][]|select(.id==$id)|.label)
+    + (if (.edition // "")=="" then "" else " (" + .edition + ")" end) + (if (.version // "")=="" then "" else " " + .version end)' "$SNAP_DIR/models.jsonl" | tr -d '\n')"
+fi
+KINDS="$(printf '%s' "$REG" | jq -c 'map(.kinds // {}) | reduce .[] as $k ({}; . + $k)')"
 
 # ── Assemble the self-contained HTML (vendored Cytoscape + inlined data + app). ─
 mkdir -p "$(dirname "$OUT")"
@@ -833,52 +611,9 @@ mkdir -p "$(dirname "$OUT")"
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>solomog graph · ${CLUSTER}</title>
 <style>
-  :root{--bg:#0f1420;--panel:#171e2e;--line:#2a344a;--txt:#e6ebf5;--dim:#8a97b0;--accent:#7aa2ff}
-  *{box-sizing:border-box} html,body{margin:0;height:100%;font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
-  #wrap{display:flex;height:100vh}
-  #cy{flex:1;height:100%;min-width:0}
-  #grip{flex:0 0 6px;cursor:col-resize;background:var(--line);border-left:1px solid var(--bg)}
-  #grip:hover,#grip.drag{background:var(--accent)}
-  #side{flex:0 0 380px;min-width:300px;max-width:88vw;background:var(--panel);padding:16px;overflow:auto}
-  h1{font-size:14px;margin:0 0 4px} .sub{color:var(--dim);font-size:12px;margin-bottom:14px}
-  .empty{color:var(--dim)} .k{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-  .name{font-size:16px;font-weight:600;margin:2px 0 8px;word-break:break-all}
-  .badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;margin-right:4px}
-  .ok{background:#153a25;color:#5fe3a1} .bad{background:#42121a;color:#ff8098} .na{background:#26314a;color:#9fb0d0}
-  .warn{background:#3a2a12;color:#ffb454}
-  table{width:100%;border-collapse:collapse;margin:10px 0} td{padding:3px 0;vertical-align:top;font-size:13px}
-  td.key{color:var(--dim);width:34%;padding-right:8px} pre{background:#0b0f18;border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all}
-  button{background:var(--accent);color:#0b0f18;border:0;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer}
-  .hint{color:var(--dim);font-size:12px;margin-top:6px}
-  .tabs{display:flex;gap:6px;margin:14px 0 0;align-items:flex-end}
-  .tab{background:transparent;color:var(--dim);border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;padding:4px 11px;font-size:12px;font-weight:600}
-  .tab.active{color:var(--txt);border-color:var(--accent)}
-  .tab.mini{margin-left:auto;border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-weight:400}
-  pre.yaml{margin-top:0;border-top-left-radius:0;max-height:48vh;white-space:pre;word-break:normal}
-  pre.yaml .yk{color:#82aaff} pre.yaml .ys{color:#c3e88d} pre.yaml .yn{color:#f78c6c}
-  pre.yaml .yc{color:#546178;font-style:italic} pre.yaml .yd{color:#8a97b0}
-  #legend{position:fixed;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--dim)}
-  #legend span{display:inline-block;margin-right:10px}
-  #legend i{display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:middle;background:#9fb0d0}
-  #legend i.ellipse{border-radius:50%}
-  #legend i.rrect{border-radius:3px}
-  #legend i.diamond{width:9px;height:9px;transform:rotate(45deg)}
-  #legend i.hex{clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
-  #legend i.tag{clip-path:polygon(0 0,68% 0,100% 50%,68% 100%,0 100%)}
-  #legend i.ring{background:transparent;border:2px solid #9fb0d0;border-radius:50%}
-  #legend i.ring.dash{border-style:dashed;border-radius:3px}
-  #legend i.star{clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
-  #legend i.rhomb{clip-path:polygon(25% 0,100% 0,75% 100%,0 100%)}
-  #legend i.cut{clip-path:polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%);border-radius:0}
-  #legend i.tri{clip-path:polygon(50% 0,100% 100%,0 100%)}
-  #legend i.pent{clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%)}
-  #legend i.barrel{border-radius:35%/50%}
-  #legend i.oct{clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
-  #controls{position:fixed;left:12px;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--dim);display:flex;gap:14px;align-items:center}
-  #controls label{cursor:pointer;user-select:none} #controls input{vertical-align:middle;margin-right:5px}
-  #controls button{background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:12px}
-  #views{display:flex;gap:4px;align-items:center;padding-right:10px;border-right:1px solid var(--line)}
-  #views button{color:var(--dim)} #views button.on{color:#0b0f18;background:var(--accent);border-color:var(--accent)}
+HTMLHEAD
+  cat "$GRAPH_LIB/page.css"
+  cat <<HTMLHEAD
 </style></head><body><div id="wrap"><div id="cy"></div>
 <div id="grip" title="drag to resize"></div>
 <div id="side"><h1>solomog graph</h1><div class="sub">${SUBTITLE}</div>
@@ -898,457 +633,8 @@ HTMLHEAD
   printf 'window.SOLOMOG_DATA=%s;\n' "$DATA"
   printf 'window.SOLOMOG_YAML=%s;\n' "$YAML_MAP"
   printf 'window.SOLOMOG_DUMP=%s;\n' "$DUMP_PAYLOAD"
-  cat <<'APPJS'
-(function(){
-  var D=window.SOLOMOG_DATA;
-  var DUMP=window.SOLOMOG_DUMP||{};
-  var COLOR={Gateway:'#7aa2ff',Deployment:'#c792ea',Pod:'#82aaff',HTTPRoute:'#5fe3a1',GRPCRoute:'#5fe3a1',Backend:'#ffcb6b',Policy:'#f78c6c',GatewayClass:'#80cbc4',
-    ListenerSet:'#4dd0e1',EnterpriseListenerSet:'#4dd0e1',ServiceEntry:'#9fb0d0',AgentgatewayModel:'#e6c07b',
-    EnterpriseIdentityConfig:'#ce93d8',AgentgatewayParameters:'#90a4ae',EnterpriseAgentgatewayParameters:'#90a4ae',
-    AuthConfig:'#ffab91',RateLimitConfig:'#ffd54f',WAFPolicy:'#ef9a9a',
-    EnterpriseAgentgatewayBudget:'#8d99ae',EnterpriseAgentgatewayRoleBinding:'#8d99ae',
-    EnterpriseAgentgatewayRBACPolicy:'#8d99ae',EnterpriseAgentgatewayExternalSecret:'#8d99ae',
-    Agent:'#ff79c6',SandboxAgent:'#ff79c6',AgentTemplate:'#b39ddb',Harness:'#4dd0e1',AgentHarness:'#4dd0e1',SandboxTemplate:'#4dd0e1',
-    ModelConfig:'#e6c07b',ModelProviderConfig:'#bcaaa4',RemoteMCPServer:'#9ccc65',MCPServer:'#9ccc65',Service:'#9fb0d0',
-    WorkerPool:'#4fc3f7',SandboxConfig:'#80cbc4',EnterpriseKagentRBACPolicy:'#f78c6c'};
-  // legend swatch class per kind (mirrors the canvas shape)
-  var SHAPE={Gateway:'rrect',GatewayClass:'tag',Deployment:'rrect',Pod:'ellipse',HTTPRoute:'ellipse',GRPCRoute:'ellipse',Backend:'diamond',Policy:'hex',
-    ListenerSet:'rrect',EnterpriseListenerSet:'rrect',ServiceEntry:'barrel',AgentgatewayModel:'tri',
-    EnterpriseIdentityConfig:'tag',AgentgatewayParameters:'rrect',EnterpriseAgentgatewayParameters:'rrect',
-    AuthConfig:'pent',RateLimitConfig:'pent',WAFPolicy:'pent',
-    EnterpriseAgentgatewayBudget:'ellipse',EnterpriseAgentgatewayRoleBinding:'ellipse',
-    EnterpriseAgentgatewayRBACPolicy:'ellipse',EnterpriseAgentgatewayExternalSecret:'ellipse',
-    Agent:'star',SandboxAgent:'star',AgentTemplate:'rhomb',Harness:'cut',AgentHarness:'cut',SandboxTemplate:'cut',
-    ModelConfig:'tri',ModelProviderConfig:'tri',RemoteMCPServer:'pent',MCPServer:'pent',Service:'barrel',
-    WorkerPool:'oct',SandboxConfig:'tag',EnterpriseKagentRBACPolicy:'hex'};
-  var PRODUCTS=D.products||{agentgateway:true};
-  var KSIDE={kagent:true,substrate:true};
-  function side(p){return KSIDE[p]?'kagent':'agentgateway';}
-  function statColor(s){return s==='ok'?'#3fe08f':s==='bad'?'#ff5f7a':'#4a5578';}
-  var cy=cytoscape({
-    container:document.getElementById('cy'),
-    elements:D.elements,
-    style:[
-      {selector:'node',style:{
-        'label':'data(label)','font-size':10,'color':'#dfe6f5','text-wrap':'wrap','text-max-width':120,
-        'text-valign':'bottom','text-margin-y':4,'width':26,'height':26,
-        'background-color':function(n){return COLOR[n.data('kind')]||'#9fb0d0';},
-        'border-width':3,'border-color':function(n){return statColor(n.data('status'));}}},
-      {selector:'node[kind="Gateway"]',style:{'shape':'round-rectangle','width':40,'height':30}},
-      {selector:'node[kind="Deployment"]',style:{'shape':'round-rectangle'}},
-      {selector:'node[kind="Backend"]',style:{'shape':'diamond','width':30,'height':30}},
-      // plain Kubernetes Service (an agentgateway backendRef, or a 0.10 kagent tool)
-      {selector:'node[kind="Service"]',style:{'shape':'barrel','width':30,'height':22}},
-      {selector:'node[kind="GatewayClass"], node[kind="SandboxConfig"]',style:{'shape':'round-tag','width':34,'height':26}},
-      // policies' kind is the CR kind (EnterpriseAgentgatewayPolicy / AgentgatewayPolicy),
-      // not "Policy", so the kind→COLOR lookup misses — set their fill by role instead.
-      {selector:'node[role="policy"]',style:{'shape':'hexagon','background-color':'#f78c6c'}},
-      {selector:'node[kind="ListenerSet"], node[kind="EnterpriseListenerSet"]',style:{'shape':'round-rectangle','background-color':'#4dd0e1','width':34,'height':22}},
-      {selector:'node[kind="ServiceEntry"]',style:{'shape':'barrel','background-color':'#9fb0d0','width':30,'height':22}},
-      {selector:'node[kind="AgentgatewayModel"]',style:{'shape':'round-triangle','background-color':'#e6c07b','width':30,'height':28}},
-      {selector:'node[kind="EnterpriseIdentityConfig"]',style:{'shape':'round-tag','background-color':'#ce93d8','width':34,'height':26}},
-      {selector:'node[kind="AgentgatewayParameters"], node[kind="EnterpriseAgentgatewayParameters"]',style:{'shape':'round-rectangle','background-color':'#90a4ae'}},
-      {selector:'node[kind="AuthConfig"], node[kind="RateLimitConfig"], node[kind="WAFPolicy"]',style:{'shape':'round-pentagon','width':30,'height':30}},
-      {selector:'node[role="side"]',style:{'shape':'ellipse','background-color':'#8d99ae'}},
-      // kagent + substrate
-      {selector:'node[kind="Agent"], node[kind="SandboxAgent"]',style:{'shape':'star','width':34,'height':34}},
-      {selector:'node[kind="AgentTemplate"]',style:{'shape':'rhomboid','width':34,'height':24}},
-      {selector:'node[kind="Harness"], node[kind="AgentHarness"], node[kind="SandboxTemplate"]',style:{'shape':'cut-rectangle','width':32,'height':24}},
-      {selector:'node[kind="ModelConfig"], node[kind="ModelProviderConfig"]',style:{'shape':'round-triangle','width':30,'height':28}},
-      {selector:'node[kind="RemoteMCPServer"], node[kind="MCPServer"]',style:{'shape':'round-pentagon','width':30,'height':30}},
-      {selector:'node[kind="WorkerPool"]',style:{'shape':'octagon','width':32,'height':32}},
-      {selector:'node[kind="EnterpriseKagentRBACPolicy"]',style:{'shape':'hexagon'}},
-      // a ref whose target is not in the snapshot: same shape and color, dashed and dimmed
-      {selector:'node[?ghost]',style:{'background-opacity':0.35,'border-style':'dashed','border-width':2,'opacity':0.9}},
-      // other product's node, pulled into a single-product view by a cross-product edge
-      {selector:'node.bridge',style:{'opacity':0.55}},
-      // unused config (not reachable from any Gateway / Agent) + the anchor it clusters under
-      {selector:'node.orphan',style:{'border-color':'#ffb454','border-style':'dashed','border-width':3}},
-      {selector:'node[?isUnusedAnchor]',style:{'shape':'round-rectangle','background-color':'#ffb454','background-opacity':0.15,
-        'border-color':'#ffb454','border-width':1,'border-style':'dashed','width':18,'height':18,
-        'label':'data(label)','color':'#ffb454','font-size':11,'text-valign':'bottom','text-margin-y':4}},
-      {selector:'edge[rel="unused"]',style:{'line-style':'dashed','line-color':'#7a5a2a','target-arrow-shape':'none','width':1}},
-      {selector:'node:selected',style:{'border-color':'#fff','border-width':4}},
-      {selector:'edge',style:{
-        'label':'data(rel)','font-size':8,'color':'#8a97b0','text-background-color':'#0f1420','text-background-opacity':1,
-        'width':function(e){return 1.5+Math.min(Math.max(Number(e.data('refCount')||1)-1,0),4)*.9;},
-        'line-color':'#39435c','target-arrow-color':'#39435c',
-        'target-arrow-shape':'triangle','curve-style':'bezier','arrow-scale':.8}},
-      {selector:'edge[rel="manages"]',style:{'line-style':'dashed','line-color':'#c792ea','target-arrow-color':'#c792ea'}},
-      {selector:'edge[rel="controllerName"]',style:{'line-style':'dashed','line-color':'#80cbc4','target-arrow-color':'#80cbc4'}},
-      {selector:'edge[rel="gatewayClassName"], edge[rel="sandboxClass"]',style:{'line-color':'#80cbc4','target-arrow-color':'#80cbc4'}},
-      {selector:'edge[rel="pod"]',style:{'line-style':'dotted'}},
-      {selector:'edge[rel="config"]',style:{'line-style':'dotted','line-color':'#c792ea','target-arrow-color':'#c792ea'}},
-      // cross-product traffic: kagent → agentgateway route, agentgateway backend → kagent
-      {selector:'edge[?cross]',style:{'line-style':'dashed','line-color':'#ff9e64','target-arrow-color':'#ff9e64','color':'#ff9e64','width':2}}
-    ],
-    layout:{name:'grid'}
-  });
-
-  // ── visibility: view (product) × unused toggle × aux toggle ──────────────────
-  var STATE={view:'all',unused:false,aux:false};
-  var SIDES={agentgateway:false,kagent:false};
-  cy.nodes().forEach(function(n){ if(n.data('product')) SIDES[side(n.data('product'))]=true; });
-  var BOTH=SIDES.agentgateway&&SIDES.kagent;
-  function passesToggles(n){
-    if(n.data('isUnusedAnchor')) return STATE.unused;
-    if(n.data('orphan')&&!STATE.unused) return false;
-    if(n.data('aux')&&!STATE.aux) return false;
-    return true;
-  }
-  function applyVisibility(){
-    cy.batch(function(){
-      cy.nodes().removeClass('bridge');
-      var shown={};
-      cy.nodes().forEach(function(n){
-        var inView=STATE.view==='all'||side(n.data('product'))===STATE.view;
-        if(inView&&passesToggles(n)) shown[n.id()]=true;
-      });
-      // single-product view: pull in the far end of each cross-product edge as a bridge
-      if(STATE.view!=='all'){
-        cy.edges('[?cross]').forEach(function(e){
-          var s=e.source(), t=e.target();
-          if(shown[s.id()]&&!shown[t.id()]&&passesToggles(t)){shown[t.id()]=true;t.addClass('bridge');}
-          else if(shown[t.id()]&&!shown[s.id()]&&passesToggles(s)){shown[s.id()]=true;s.addClass('bridge');}
-        });
-      }
-      cy.nodes().forEach(function(n){ if(shown[n.id()]) n.show(); else n.hide(); });
-      cy.edges().forEach(function(e){
-        if(shown[e.source().id()]&&shown[e.target().id()]) e.show(); else e.hide();
-      });
-    });
-    renderLegend();
-  }
-
-  // Hierarchical layout per product side, then the sides placed left→right. Per-side layout keeps
-  // each product's tree readable; cross edges simply span the gap. In a single-product view the
-  // bridge nodes join that side's layout so they sit next to what references them.
-  function relayout(){
-    var vis=cy.nodes(':visible');
-    var groups;
-    if(STATE.view==='all'&&BOTH){
-      groups=[vis.filter(function(n){return side(n.data('product'))==='agentgateway';}),
-              vis.filter(function(n){return side(n.data('product'))==='kagent';})];
-    } else groups=[vis];
-    var x=0;
-    groups.forEach(function(nodes){
-      if(!nodes.length) return;
-      var eles=nodes.union(nodes.edgesWith(nodes).filter(':visible'));
-      // Roots: Gateways (agentgateway) and kagent controllers. Substrate is deliberately NOT a
-      // root — it is kagent's runtime layer, so it lands below the Harnesses that select its
-      // pools (a second root would hoist pools/pods up beside the Agents and tangle the tree).
-      // Substrate-only cluster: fall back to its controller.
-      function ctl(p){return function(n){return n.data('kind')==='Deployment'&&n.data('role')==='controlplane'&&!n.data('aux')&&n.data('product')===p;};}
-      // bridge nodes (the other product's end of a cross edge) are never roots
-      var roots=nodes.filter(function(n){return !n.hasClass('bridge')&&(n.data('kind')==='Gateway'||n.data('isUnusedAnchor')||ctl('kagent')(n));});
-      if(!roots.filter(function(n){return !n.data('isUnusedAnchor');}).length) roots=roots.union(nodes.filter(function(n){return !n.hasClass('bridge')&&ctl('substrate')(n);}));
-      // No Gateway and no controller (a file render of routes or Agents): root on those objects.
-      if(!roots.filter(function(n){return !n.data('isUnusedAnchor');}).length){
-        roots=roots.union(nodes.filter(function(n){
-          return !n.hasClass('bridge')&&!n.data('ghost')&&(n.data('kind')==='HTTPRoute'||n.data('kind')==='Agent'||n.data('kind')==='SandboxAgent');
-        }));
-      }
-      eles.layout({name:'breadthfirst',directed:false,roots:roots.length?roots:undefined,
-        spacingFactor:1.3,padding:30,avoidOverlap:true,animate:false}).run();
-      var bb=nodes.boundingBox();
-      nodes.shift({x:x-bb.x1,y:-bb.y1});
-      x+=bb.w+220;
-    });
-    cy.fit(cy.elements(':visible'),40);
-  }
-
-  // Unused detection.
-  //  agentgateway: config (route/backend/policy) not reachable from any Gateway — undirected,
-  //    since policies point AT what they attach to.
-  //  kagent: config no Agent (or SandboxTemplate) reaches by following references outward —
-  //    directed, so an unused template that points at a used ModelConfig is still unused.
-  function markOrphans(){
-    var agw={}, fr=cy.nodes('[kind="Gateway"]').toArray();
-    fr.forEach(function(g){agw[g.id()]=true;});
-    while(fr.length){
-      fr.pop().connectedEdges().filter(function(e){return !e.data('cross');}).connectedNodes().forEach(function(m){
-        if(!agw[m.id()]&&m.data('product')==='agentgateway'){agw[m.id()]=true;fr.push(m);}
-      });
-    }
-    var kr={}; fr=cy.nodes('[kind="Agent"], [kind="SandboxAgent"], [kind="SandboxTemplate"]').toArray();
-    fr.forEach(function(a){kr[a.id()]=true;});
-    while(fr.length){
-      fr.pop().outgoers('edge').filter(function(e){return !e.data('cross');}).targets().forEach(function(m){
-        if(!kr[m.id()]){kr[m.id()]=true;fr.push(m);}
-      });
-    }
-    var KORPH={AgentTemplate:1,Harness:1,AgentHarness:1,ModelConfig:1,RemoteMCPServer:1,MCPServer:1,WorkerPool:1};
-    var groups={agentgateway:[],kagent:[]};
-    cy.nodes().forEach(function(n){
-      var k=n.data('kind');
-      if(n.data('product')==='agentgateway'){
-        if((k==='HTTPRoute'||k==='GRPCRoute'||k==='Backend'||k==='Service'||k==='ServiceEntry'
-          ||k==='ListenerSet'||k==='EnterpriseListenerSet'||k==='AgentgatewayModel'
-          ||k==='EnterpriseIdentityConfig'||k==='AgentgatewayParameters'||k==='EnterpriseAgentgatewayParameters'
-          ||k==='AuthConfig'||k==='RateLimitConfig'||k==='WAFPolicy'
-          ||n.data('role')==='policy'||n.data('role')==='side')&&!agw[n.id()]&&!n.data('ghost')) groups.agentgateway.push(n);
-      } else if(KSIDE[n.data('product')]&&KORPH[k]&&!kr[n.id()]&&!n.data('missing')) groups.kagent.push(n);
-    });
-    Object.keys(groups).forEach(function(p){
-      var o=groups[p]; if(!o.length) return;
-      var anchor='__unused_'+p;
-      cy.add({group:'nodes',data:{id:anchor,label:'⚠ unused',isUnusedAnchor:true,product:p==='kagent'?'kagent':'agentgateway'}});
-      o.forEach(function(n){
-        n.addClass('orphan'); n.data('orphan',true);
-        cy.add({group:'edges',data:{id:'ue_'+n.id(),source:anchor,target:n.id(),rel:'unused'}});
-      });
-    });
-  }
-
-  function esc(s){return String(s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
-  function row(k,v){return '<tr><td class="key">'+esc(k)+'</td><td>'+v+'</td></tr>';}
-  // Minimal, safe YAML syntax highlighter (best-effort colour; never breaks layout).
-  function hlYaml(s){
-    return esc(s).split('\n').map(function(l){
-      if(/^\s*#/.test(l)) return '<span class="yc">'+l+'</span>';
-      var m=l.match(/^(\s*)(- )?([^\s:][^:]*)(:)(\s*)(.*)$/);
-      if(m){
-        var v=m[6], vh='';
-        if(v!==''){
-          if(/^#/.test(v)) vh='<span class="yc">'+v+'</span>';
-          else if(/^(true|false|null|~|-?\d+(\.\d+)?)$/.test(v)) vh='<span class="yn">'+v+'</span>';
-          else vh='<span class="ys">'+v+'</span>';
-        }
-        return m[1]+(m[2]?'<span class="yd">- </span>':'')+'<span class="yk">'+m[3]+'</span>'+m[4]+m[5]+vh;
-      }
-      var li=l.match(/^(\s*)(- )(.*)$/);
-      if(li) return li[1]+'<span class="yd">- </span><span class="ys">'+li[3]+'</span>';
-      return l;
-    }).join('\n');
-  }
-  var CUR=null;  // current node's YAML {raw, clean, cleanBy}
-  function loadedLabel(l){
-    if(l==='true') return {cls:'ok', text:'loaded in proxy'};
-    if(l==='false') return {cls:'bad', text:'not in proxy'};
-    return null;
-  }
-  function who(n){return esc((n.data('kind')||n.data('role')||'component')+' '+n.data('name'));}
-  var STRUCTURAL={manages:1,pod:1,unused:1,config:1,controllerName:1,gatewayClassName:1};
-  function render(n){
-    var d=n.data(), det=d.detail||{}, s=d.status||'na';
-    var prod=d.product?esc(d.product)+' · ':'';
-    var h='<div class="k">'+prod+esc(d.kind)+'</div><div class="name">'+esc(d.name)+'</div>';
-    h+='<span class="badge '+s+'">'+(s==='ok'?'✓ active':s==='bad'?'✗ inactive':'—')+'</span>';
-    var ld=loadedLabel(d.loaded);
-    if(ld) h+='<span class="badge '+ld.cls+'">'+ld.text+'</span>';
-    if(d.orphan) h+='<div class="hint" style="color:#ffb454;margin-top:6px">⚠ unused — '
-      +(KSIDE[d.product]?'no Agent references this (applied, but nothing uses it)':'not reachable from any Gateway (applied, but not wired in)')+'</div>';
-    if(d.ghost||d.missing) h+='<div class="hint" style="margin-top:6px">'+(D.fileMode?'Referenced, but not in this input.':'Referenced, but not in the cluster.')+'</div>';
-    if(n.hasClass('bridge')) h+='<div class="hint" style="margin-top:6px">shown from the '+esc(side(d.product))+' side because a cross-product edge reaches it — switch to “all” for its full context</div>';
-    if(d.loaded==='false' && s==='ok')
-      h+='<div class="hint" style="color:#ffb454;margin-top:6px">⚠ CR status is active but this resource is not in the proxy /config_dump</div>';
-    h+='<table>'+row('namespace',esc(d.ns||'-'));
-    if(d.loaded && d.loaded!=='na')
-      h+=row('loaded in proxy', d.loaded==='true'?'yes':'no');
-    Object.keys(det).forEach(function(k){
-      var v=det[k]; if(v==null) return;
-      if(Array.isArray(v)) v=v.length?v.map(esc).join('<br>'):'—';
-      else v=esc(v===''?'—':v);
-      h+=row(k,v);
-    });
-    // who points at this node (excluding structural control-plane edges)
-    var refs=n.incomers('edge').filter(function(e){return !STRUCTURAL[e.data('rel')];});
-    if(refs.length&&d.kind!=='Gateway'){
-      var total=0, by=[];
-      refs.forEach(function(e){
-        var count=Number(e.data('refCount')||1), rel=e.data('relation')||e.data('rel');
-        total+=count;
-        by.push(who(e.source())+' — '+esc(rel+(count>1?' ×'+count:'')));
-      });
-      h+=row('references',esc(total));
-      h+=row('referenced by',by.join('<br>'));
-    }
-    var cross=n.outgoers('edge').filter(function(e){return e.data('cross');});
-    if(cross.length) h+=row('cross-product',cross.map(function(e){return esc(e.data('rel'))+' → '+who(e.target());}).join('<br>'));
-    h+='</table>';
-    if(D.fileMode){
-      if(!d.ghost && d.origin) h+='<div class="k">source</div><pre id="kc">'+esc(d.origin)+'</pre>';
-    }else{
-      h+='<div class="k">kubectl</div><pre id="kc">'+esc(d.kubectl)+'</pre>';
-      h+='<button onclick="solomogCopy(\'kc\')">Copy kubectl</button><div class="hint" id="cpm"></div>';
-    }
-    CUR=(window.SOLOMOG_YAML||{})[d.id]||null;
-    if(CUR){
-      h+='<div class="tabs">'
-        +'<button class="tab active" id="tab-clean" onclick="solomogTab(\'clean\')">clean</button>'
-        +'<button class="tab" id="tab-raw" onclick="solomogTab(\'raw\')">raw</button>'
-        +'<button class="tab mini" onclick="solomogCopy(\'yaml\')">copy YAML</button></div>';
-      h+='<pre class="yaml" id="yaml"></pre><div class="hint" id="ypm"></div>';
-    }
-    document.getElementById('detail').innerHTML=h;
-    if(CUR) solomogTab('clean');
-  }
-  function renderDump(){
-    var s=DUMP.summary||{}, gws=DUMP.gateways||{}, keys=Object.keys(gws);
-    var h='<div class="k">proxy config_dump</div><div class="name">runtime snapshot</div>';
-    if(!keys.length){
-      h+='<div class="empty">No /config_dump fetched (no agentgateway, DUMP=false, or admin :15000 unreachable). Version may still come from the image tag.</div>';
-      if(D.version) h+='<table>'+row('version',esc(D.version))
-        +row('source',esc(D.versionSource||'—'))+'</table>';
-      document.getElementById('detail').innerHTML=h;
-      return;
-    }
-    h+='<table>'
-      +row('version',esc(DUMP.version||D.version||'—'))
-      +row('source',esc(DUMP.versionSource||D.versionSource||'—'))
-      +(DUMP.gitRevision?row('git revision',esc(DUMP.gitRevision)):'')
-      +row('gateways dumped',esc(String(s.gateways!=null?s.gateways:keys.length)))
-      +row('binds',esc(String(s.binds!=null?s.binds:0)))
-      +row('routes (in binds)',esc(String(s.routes!=null?s.routes:0)))
-      +row('backends',esc(String(s.backends!=null?s.backends:0)))
-      +row('policies',esc(String(s.policies!=null?s.policies:0)))
-      +'</table>';
-    h+='<div class="k">gateways</div><pre>'+esc(keys.join('\n'))+'</pre>';
-    h+='<button id="dl-dump">Download JSON</button><div class="hint" id="dpm"></div>';
-    h+='<div class="hint" style="margin-top:10px">CR graph is primary; dump marks which routes/backends/policies the proxy actually loaded.</div>';
-    document.getElementById('detail').innerHTML=h;
-    document.getElementById('dl-dump').onclick=function(){
-      try{
-        var blob=new Blob([JSON.stringify(DUMP,null,2)],{type:'application/json'});
-        var a=document.createElement('a');
-        a.href=URL.createObjectURL(blob);
-        a.download='solomog-config_dump-'+(D.cluster||'cluster')+'.json';
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-        setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
-        document.getElementById('dpm').innerText='download started ✓';
-      }catch(e){ document.getElementById('dpm').innerText='download failed'; }
-    };
-  }
-  window.solomogTab=function(which){
-    if(!CUR)return;
-    var txt=which==='raw'?CUR.raw:(CUR.clean||CUR.raw);
-    document.getElementById('yaml').innerHTML=hlYaml(txt||'(empty)');
-    var tc=document.getElementById('tab-clean'), tr=document.getElementById('tab-raw');
-    tc.className='tab'+(which==='clean'?' active':''); tr.className='tab'+(which==='raw'?' active':'');
-    document.getElementById('ypm').innerText = which==='clean'
-      ? (CUR.clean?('cleaned via '+CUR.cleanBy+' — ready to apply/bundle'):('clean unavailable — showing raw'))
-      : 'full manifest as fetched';
-  };
-  window.solomogCopy=function(id){
-    id=id||'kc';
-    var el=document.getElementById(id); if(!el)return;
-    var t=el.innerText, m=document.getElementById(id==='yaml'?'ypm':'cpm');
-    function done(msg){ if(m) m.innerText=msg; }
-    function fallback(){  // works from file:// where navigator.clipboard may be unavailable
-      try{var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
-        document.body.appendChild(ta);ta.select();var ok=document.execCommand('copy');document.body.removeChild(ta);
-        done(ok?'copied ✓':'press ⌘C to copy');}catch(e){done('press ⌘C to copy');}
-    }
-    if(navigator.clipboard&&navigator.clipboard.writeText){
-      navigator.clipboard.writeText(t).then(function(){done('copied ✓');},fallback);
-    }else fallback();
-  };
-  cy.on('tap','node',function(e){ if(e.target.data('isUnusedAnchor'))return; render(e.target); });
-  var EMPTY='<div class="empty">Click a node to inspect it'+((SIDES.agentgateway&&!D.fileMode)?', or open the dump panel.':'.')+'</div>';
-  document.getElementById('detail').innerHTML=EMPTY;
-  cy.on('tap',function(e){if(e.target===cy){document.getElementById('detail').innerHTML=EMPTY;}});
-  document.getElementById('show-dump').addEventListener('click',function(){cy.nodes().unselect();renderDump();});
-
-  // legend — only the kinds in the current view, each with its canvas SHAPE + fill colour; then
-  // the plane grouping the colours encode; then status as a ring (status is the node BORDER).
-  var ORDER=['Gateway','GatewayClass','Deployment','Pod','HTTPRoute','GRPCRoute','ListenerSet','EnterpriseListenerSet',
-    'Backend','Service','ServiceEntry','AgentgatewayModel','EnterpriseIdentityConfig',
-    'AgentgatewayParameters','EnterpriseAgentgatewayParameters','AuthConfig','RateLimitConfig','WAFPolicy',
-    'EnterpriseAgentgatewayBudget','EnterpriseAgentgatewayRoleBinding','EnterpriseAgentgatewayRBACPolicy','EnterpriseAgentgatewayExternalSecret',
-    'Policy',
-    'Agent','SandboxAgent','AgentTemplate','Harness','AgentHarness','SandboxTemplate','ModelConfig','ModelProviderConfig',
-    'RemoteMCPServer','MCPServer','WorkerPool','SandboxConfig','EnterpriseKagentRBACPolicy'];
-  function sw(shape,color){return '<i class="'+shape+'" style="background:'+color+'"></i>';}
-  function ring(color){return '<i class="ring" style="border-color:'+color+'"></i>';}
-  function renderLegend(){
-    var present={}, hasCross=false, hasMissing=false;
-    cy.nodes(':visible').forEach(function(n){
-      if(n.data('isUnusedAnchor')) return;
-      present[n.data('role')==='policy'?'Policy':n.data('kind')]=true;
-      if(n.data('missing')||n.data('ghost')) hasMissing=true;
-    });
-    hasCross=cy.edges('[?cross]').filter(':visible').length>0;
-    var kinds=ORDER.filter(function(k){return present[k];});
-    var h=kinds.map(function(k){return '<span>'+sw(SHAPE[k]||'ellipse',COLOR[k]||'#9fb0d0')+k+'</span>';}).join('')
-      +'<br><b style="color:#8a97b0">planes:</b> '
-      +'<span>'+sw('rrect',COLOR.Gateway)+'data (Gateway, Pod)</span>'
-      +'<span>'+sw('rrect',COLOR.Deployment)+'control (Deployment)</span>'
-      +'<span>'+sw('tag',COLOR.GatewayClass)+'class</span>'
-      +'<br><b style="color:#8a97b0">status (border):</b> '
-      +'<span>'+ring('#3fe08f')+'active</span><span>'+ring('#ff5f7a')+'inactive</span>'
-      +'<span><i class="ring dash" style="border-color:#ffb454"></i>unused</span>'
-      +(hasMissing?'<span><i class="ring dash" style="border-color:#9fb0d0"></i>'+(D.fileMode?'not in this input':'not in the cluster')+'</span>':'')
-      +'<br><b style="color:#8a97b0">edges:</b> ×N + thicker line = repeated use'
-      +(hasCross?' · <span style="color:#ff9e64">- - cross-product traffic</span>':'');
-    document.getElementById('legend').innerHTML=h;
-  }
-
-  // view switch — only when both sides have something to show
-  function setView(v){
-    STATE.view=v;
-    Array.prototype.forEach.call(document.querySelectorAll('#views button'),function(b){
-      b.className=b.getAttribute('data-view')===v?'on':'';
-    });
-    applyVisibility(); relayout();
-  }
-  // One button per product side that is actually on the cluster (plus "all" when there are
-  // two or more) — an agentgateway-only graph never advertises an empty kagent view. Future
-  // sides (kgateway, istio) slot in here.
-  var VIEWS=[
-    {id:'agentgateway',label:'agentgateway'},
-    {id:'kagent',label:PRODUCTS.kagent?(PRODUCTS.substrate?'kagent · substrate':'kagent'):'substrate'}
-  ].filter(function(v){return SIDES[v.id];});
-  if(VIEWS.length>1){
-    VIEWS.push({id:'all',label:'all'});
-    document.getElementById('views').innerHTML='view '+VIEWS.map(function(v){
-      return '<button data-view="'+v.id+'"'+(v.id===STATE.view?' class="on"':'')+'>'+esc(v.label)+'</button>';
-    }).join('');
-    Array.prototype.forEach.call(document.querySelectorAll('#views button'),function(b){
-      b.addEventListener('click',function(){setView(b.getAttribute('data-view'));});
-    });
-  } else document.getElementById('views').style.display='none';
-  if(!SIDES.agentgateway || D.fileMode) document.getElementById('show-dump').style.display='none';
-
-  // A file render with no Gateway would hide every route behind the unused toggle.
-  if(D.fileMode){
-    var realGw=0;
-    cy.nodes('[kind="Gateway"]').forEach(function(n){ if(!n.data('ghost')) realGw++; });
-    if(!realGw){ STATE.unused=true; document.getElementById('unused').checked=true; }
-  }
-
-  // controls
-  document.getElementById('unused').addEventListener('change',function(e){STATE.unused=e.target.checked;applyVisibility();relayout();});
-  document.getElementById('aux').addEventListener('change',function(e){STATE.aux=e.target.checked;applyVisibility();relayout();});
-  document.getElementById('relayout').addEventListener('click',relayout);
-  markOrphans();      // flag + cluster config nothing uses
-  applyVisibility();  // unused config + aux control-plane services hidden by default
-  relayout();
-  // deep-link: opening #<node-id> selects that node (shareable link to a resource's panel)
-  function pickFromHash(){
-    var id=decodeURIComponent((location.hash||'').slice(1));if(!id)return;
-    if(id==='dump'){renderDump();return;}
-    var n=cy.getElementById(id);
-    if(n&&n.length){
-      var changed=false;
-      if(n.data('orphan')&&!STATE.unused){document.getElementById('unused').checked=true;STATE.unused=true;changed=true;}
-      if(n.data('aux')&&!STATE.aux){document.getElementById('aux').checked=true;STATE.aux=true;changed=true;}
-      if(STATE.view!=='all'&&side(n.data('product'))!==STATE.view){setView('all');changed=false;}
-      if(changed){applyVisibility();relayout();}
-      render(n);n.select();
-    }
-  }
-  window.addEventListener('hashchange',pickFromHash); pickFromHash();
-  // resizable side panel — drag the grip; cy re-fits its canvas to the new width
-  var grip=document.getElementById('grip'), sidep=document.getElementById('side'), dragging=false;
-  grip.addEventListener('mousedown',function(e){dragging=true;grip.classList.add('drag');document.body.style.userSelect='none';e.preventDefault();});
-  window.addEventListener('mousemove',function(e){
-    if(!dragging)return;
-    var w=Math.max(300,Math.min(window.innerWidth-e.clientX-3, window.innerWidth*0.88));
-    sidep.style.flexBasis=w+'px'; cy.resize();
-  });
-  window.addEventListener('mouseup',function(){if(dragging){dragging=false;grip.classList.remove('drag');document.body.style.userSelect='';cy.resize();}});
-})();
-APPJS
+  printf 'window.SOLOMOG_KINDS=%s;\n' "$KINDS"
+  cat "$GRAPH_LIB/page.js"
   echo '</script></body></html>'
 } > "$OUT"
 
@@ -1383,7 +669,7 @@ DIR="$(dirname "$OUT")"; FILE="$(basename "$OUT")"
 URL="http://127.0.0.1:${PORT}/${FILE}"
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$DIR" >/dev/null 2>&1 &
 SRV=$!
-cleanup() { kill "$SRV" 2>/dev/null || true; }
+cleanup() { kill "$SRV" 2>/dev/null || true; rm -rf "$SNAP_DIR"; }
 trap 'cleanup' EXIT
 trap 'echo; cleanup; echo "✓ graph server stopped."; exit 0' INT TERM   # Ctrl-C: best-effort clean
 [ "$OPEN" = "true" ] && command -v open >/dev/null 2>&1 && open "$URL" 2>/dev/null || true

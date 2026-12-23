@@ -1,0 +1,31 @@
+{
+  "id": "core",
+  "order": 0,
+  "resources": [
+    {"name": "gateways.gateway.networking.k8s.io", "kind": "Gateway"},
+    {"name": "gatewayclasses.gateway.networking.k8s.io", "kind": "GatewayClass", "scope": "cluster"},
+    {"name": "httproutes.gateway.networking.k8s.io", "kind": "HTTPRoute"},
+    {"name": "grpcroutes.gateway.networking.k8s.io", "kind": "GRPCRoute"},
+    {"name": "tcproutes.gateway.networking.k8s.io", "kind": "TCPRoute"},
+    {"name": "tlsroutes.gateway.networking.k8s.io", "kind": "TLSRoute"},
+    {"name": "listenersets.gateway.networking.k8s.io", "kind": "ListenerSet"},
+    {"name": "referencegrants.gateway.networking.k8s.io", "kind": "ReferenceGrant"},
+    {"name": "backendtlspolicies.gateway.networking.k8s.io", "kind": "BackendTLSPolicy"},
+    {"name": "deployments.apps", "kind": "Deployment"},
+    {"name": "pods", "kind": "Pod"},
+    {"name": "services", "kind": "Service"}
+  ],
+  "kinds": {
+    "Gateway": {"color": "#7aa2ff", "shape": "round-rectangle", "w": 40, "h": 30},
+    "GatewayClass": {"color": "#80cbc4", "shape": "round-tag", "w": 34, "h": 26},
+    "Deployment": {"color": "#c792ea", "shape": "round-rectangle", "w": 26, "h": 26},
+    "Pod": {"color": "#82aaff", "shape": "ellipse", "w": 26, "h": 26},
+    "HTTPRoute": {"color": "#5fe3a1", "shape": "ellipse", "w": 26, "h": 26},
+    "GRPCRoute": {"color": "#5fe3a1", "shape": "ellipse", "w": 26, "h": 26},
+    "ListenerSet": {"color": "#4dd0e1", "shape": "round-rectangle", "w": 34, "h": 22},
+    "EnterpriseListenerSet": {"color": "#4dd0e1", "shape": "round-rectangle", "w": 34, "h": 22},
+    "Backend": {"color": "#ffcb6b", "shape": "diamond", "w": 30, "h": 30},
+    "Service": {"color": "#9fb0d0", "shape": "barrel", "w": 30, "h": 22},
+    "ServiceEntry": {"color": "#9fb0d0", "shape": "barrel", "w": 30, "h": 22}
+  }
+}

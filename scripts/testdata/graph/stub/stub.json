@@ -1,0 +1,5 @@
+{
+  "id": "stub", "label": "stub", "order": 90, "controller": "^example\\.test/stub", "detect": ["widgets.stub.example.test"],
+  "resources": [{"name": "widgets.stub.example.test", "kind": "Widget"}],
+  "kinds": {"Widget": {"color": "#ffffff", "shape": "diamond", "w": 30, "h": 30}}
+}
