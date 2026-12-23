@@ -33,6 +33,8 @@ if [ -x "$CHROME" ]; then
   assert_not_contains "attached widget is used" "$(jq -c '.unused' "$TEST_TMP/all")" "apps/attached"
   assert_eq "stub view hides agentgateway" "$(jq '[.nodes[]|select(.id=="gateway:agw/gw")]|length' "$TEST_TMP/stub")" 0
   assert_eq "stub view keeps shared nodes" "$(jq '[.nodes[]|select(.id=="backend:service:apps/shared")]|length' "$TEST_TMP/stub")" 1
+  assert_eq "missing target of unused config shows with it" "$(jq '[.nodes[]|select(.id=="httproute:apps/nowhere")]|length' "$TEST_TMP/all")" 1
+  assert_eq "and is hidden with it" "$(jq '[.nodes[]|select(.id=="httproute:apps/nowhere")]|length' "$TEST_TMP/stub")" 0
   assert_eq "registry sets the shape" "$(jq -r '.nodes[]|select(.id|test("attached"))|.shape' "$TEST_TMP/stub")" diamond
 else echo "  SKIP  page checks (Chrome not found)"; fi
 

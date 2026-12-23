@@ -5,9 +5,9 @@
 # on the class name. A Gateway whose controller matches nothing is "other" and isn't drawn.
 #
 # A route belongs to every product that owns one of its parents, followed down through
-# delegation. A route with a missing parent, or none, goes to the first gateway product present.
+# delegation (backendRef to a route or a delegation label). A route with a missing parent, or none, goes to the first gateway product present.
 #
-# In: --slurpfile snap, --slurpfile reg. Out:
+# In: --slurpfile snap, --slurpfile reg, --arg agwFiles (files hold agentgateway policies or backends). Out:
 #   {gateways:{"ns/name":product}, classes:{name:product}, routes:{"<rtype> ns/name":[product]}, present:[product],
 #    delegations:[{parent, child, via}]}   parent and child are "<rtype> ns/name"; via is the label or name
 # `present` lists the non-built-in products that have something to draw.
@@ -36,7 +36,7 @@ $snap[0] as $snap | ($reg[0] | sort_by(.order)) as $reg
          else empty end ] | unique))) as $direct
 
 # Delegation: parent route → child routes, by HTTPRoute backendRef ("*" is every route in the
-# namespace), by delegation label, or by a child's parentRef to an HTTPRoute.
+# namespace) or by delegation label.
 | ([ $routes[] as $p | $p.spec.rules[]?.backendRefs[]? | (.name // "") as $via | (.namespace // $p.metadata.namespace) as $ns
      | if (.kind // "") == "HTTPRoute" then .name as $n
          | $routes[] | select(.kind == "HTTPRoute" and .metadata.namespace == $ns and ($n == "*" or .metadata.name == $n))
@@ -53,7 +53,7 @@ $snap[0] as $snap | ($reg[0] | sort_by(.order)) as $reg
 | ([$reg[] | select(.id != "core" and (.builtin|not)) | .id as $p
     | select(($gwowners | index($p)) or any(.detect[]?; . as $t | $rtypes | index($t))) | .id]) as $present
 | ([$gwowners[] | select(. != "other")]) as $gwp
-| (first($reg[] | select(.controller) | .id as $p | select(($gwp | index($p)) or ($present | index($p))) | $p) // "agentgateway") as $fallback
+| (first($reg[] | select(.controller) | .id as $p | select(($gwp | index($p)) or ($present | index($p)) or ($p == "agentgateway" and $agwFiles == "true")) | $p) // "agentgateway") as $fallback
 | { gateways:$gateways, classes:$classes, present:$present, fallback:$fallback,
     delegations:[$delegations[] | {parent:.p, child:.c, via}],
     routes:($owned | map_values((if length == 0 then [$fallback] else map(if . == "?" then $fallback else . end) end) | unique)) }

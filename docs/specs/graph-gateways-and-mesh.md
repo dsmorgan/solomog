@@ -1,6 +1,6 @@
 # Spec: `solomog graph` for kgateway, Gloo Edge, and Istio
 
-Status: agreed 2026-12-23. Phase 1 is done; phase 2 is in progress. The contract for product files is
+Status: agreed 2026-12-23. Phases 1 and 2 are done. The contract for product files is
 [`scripts/lib/graph/products/README.md`](../../scripts/lib/graph/products/README.md).
 
 ## Goal
@@ -89,6 +89,16 @@ skipped.
 - Help text, AGENTS.md, and README.
 
 **Done when** each of the four clusters renders correctly, and screenshots are checked by eye.
+
+**Found in phase 2, to do here:**
+
+- Edges between nodes in the same row run straight through whatever sits between them. Curve them.
+- Edge labels overlap when a route has many children and policies.
+- A Gloo Edge `Warning` reads "inactive"; the "unused" border hides a red status.
+- The "referenced by" row leaves out the rule name that the edge shows.
+- In the `all` view, ReferenceGrants on a shared Service float above their tree.
+- A very large input renders slowly. The per-node `kubectl-neat` loop is the likely cause.
+- Read UDPRoutes and DaemonSets. Show Gateway API ReferenceGrants for Istio.
 
 ### Phase 4: warnings on the graph (two agents in parallel, optional)
 

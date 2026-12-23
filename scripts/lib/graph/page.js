@@ -85,6 +85,12 @@
           else if(shown[t.id()]&&!shown[s.id()]&&passesToggles(s)){shown[s.id()]=true;s.addClass('bridge');}
         });
       }
+      // A Service or missing object that only hidden config refers to would float on its own.
+      cy.nodes().forEach(function(n){
+        if(!shown[n.id()]||!MODELS[n.data('product')]||!(n.data('ghost')||n.data('kind')==='Service')) return;
+        var near=n.neighborhood('node');
+        if(near.length&&!near.filter(function(m){return shown[m.id()];}).length) delete shown[n.id()];
+      });
       cy.nodes().forEach(function(n){ if(shown[n.id()]) n.show(); else n.hide(); });
       cy.edges().forEach(function(e){
         if(shown[e.source().id()]&&shown[e.target().id()]) e.show(); else e.hide();

@@ -281,7 +281,11 @@ fi
 fi
 
 # ── Which product owns each Gateway and route (lib/graph/ownership.jq). ─────────
-jq -c -n --slurpfile snap "$SNAP_DIR/snap.json" --slurpfile reg <(_json "$REG") \
+# Files with agentgateway policies or backends but no Gateway still count as agentgateway, so a
+# route whose Gateway isn't in the files stays with them.
+AGW_FILES=false
+if [ "$FILE_MODE" = true ] && jq -e -s 'add | length > 0' <(_json "$POL") <(_json "$BE") <(_json "$MOD") >/dev/null; then AGW_FILES=true; fi
+jq -c -n --arg agwFiles "$AGW_FILES" --slurpfile snap "$SNAP_DIR/snap.json" --slurpfile reg <(_json "$REG") \
   -f "$GRAPH_LIB/ownership.jq" > "$SNAP_DIR/own.json"
 PRESENT="$(jq -r '.present[]' "$SNAP_DIR/own.json")"
 ALL_GW="$GW"
@@ -377,7 +381,7 @@ VERSION=""
 VERSION_SOURCE="unknown"
 GIT_REVISION=""
 
-if [ "$DUMP" = "true" ]; then
+if [ "$DUMP" = "true" ] && [ "$HAS_AGW" = true ]; then
   echo "==> Fetching proxy /config_dump (admin :15000)…"
   while IFS=$'\t' read -r gw_ns gw_name; do
     [ -z "$gw_name" ] && continue

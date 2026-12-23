@@ -54,7 +54,7 @@ deploy:edge/istio=retired
 gatewayclass:istio-waypoint
 $G:edge/gone
 $SE:app/web.app"
-assert_eq "ghost Gateway keeps the Istio style" "$(nf $G:edge/gone .kind)" istio/Gateway
+assert_eq "ghost Gateway keeps the Istio style" "$(nf $G:edge/gone '.kind + " " + .kindKey')" "Gateway istio/Gateway"
 assert_eq "namespace.name isn't a Service host" "$(out $V:app/short-name)" "$SE:app/web.app"
 assert_eq "host under a wildcard ServiceEntry" "$(en $V:app/api $SE:app/partner route)" 1
 assert_eq "delegate" "$(en $V:app/web $V:app/api delegate)" 1
@@ -75,7 +75,7 @@ assert_eq "waypoint without its class object is Istio's" "$(nf gateway:app/waypo
 assert_eq "Service uses the waypoint" "$(en $SVC:app/orders gateway:app/waypoint use-waypoint)" 1
 assert_eq "policy targets the Service" "$(out $AP:app/orders-readers)" "$SVC:app/orders"
 assert_eq "route bound to a Service" "$(en httproute:app/orders-mesh $SVC:app/orders parentRef)$(en httproute:app/orders-mesh $SVC:app/orders backendRef)" 11
-assert_eq "a solo.io waypoint isn't Istio's" "$(nf gateway:app/not-istio .id)" absent
+assert_eq "a solo.io waypoint isn't Istio's" "$(nf gateway:app/not-istio .product)" kgateway
 assert_eq "membership by kind" "$(nf $ISTIOD '.detail["pods in the mesh"]|join("; ")')" "app: 1 ambient, 2 sidecar"
 
 if [ -x "$CHROME" ]; then

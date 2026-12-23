@@ -46,9 +46,9 @@ $data[0] as $data | $models[0] as $models | $snap[0] as $snap | ($reg[0] | sort_
          if $o.kind == "Service" then $o | node({role:"external", product:$ps[0], detail:{type:(.spec.type // "ClusterIP"), ports:[.spec.ports[]? | (.name // "") + " " + (.port|tostring)]}})
          else empty end
        else ($id | split(":") | last | split("/")) as $t | (first($refs[].kind | values) // "Object") as $kind
-         | {data:{ id:$id, label:($t|last), kind:$kind, role:"ghost", product:$ps[0], plane:null,
+         | {data:{ id:$id, label:($t|last), kind:($kind|split("/")|last), kindKey:(if $kind|test("/") then $kind else null end), role:"ghost", product:$ps[0], plane:null,
              ns:(if ($t|length) > 1 then $t[0] else "(cluster-scoped)" end), name:($t|last), status:"na", ghost:true, missing:true, loaded:"na",
-             rtype:"ghost", origin:$absent, kubectl:("# " + $absent + " — " + $kind + " " + ($t|join("/"))),
+             rtype:"ghost", origin:$absent, kubectl:("# " + $absent + " — " + ($kind|split("/")|last) + " " + ($t|join("/"))),
              detail:{note:("Referenced, but " + $absent)} }} end
      | if ($ps|length) > 1 then .data.products = $ps else . end)) as $filled
 

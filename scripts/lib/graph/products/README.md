@@ -57,6 +57,7 @@ its target (`parentRef`, `targetRef`). Pipe repeated refs through `count_edges`.
 
 You don't need to check that a target exists. `merge.jq` adds the node for a Service that exists, draws a dashed ghost for an object
 that isn't in the snapshot, and drops an edge to an object that exists but nothing draws.
+The `kind` you pass is the ghost's kind; for a colliding kind, pass its style key (`istio/Gateway`).
 
 Skip a `parentRef` to a Gateway that another product owns (`$own[0].gateways` names someone else). That product's model draws it,
 and `merge.jq` joins the two halves of the route. Do draw a `parentRef` to a Gateway that isn't in the snapshot.
