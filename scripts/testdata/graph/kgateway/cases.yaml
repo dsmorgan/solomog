@@ -1,0 +1,345 @@
+# Hand-written cases that no captured cluster has: open source kgateway next to Enterprise, ListenerSet,
+# every route kind, selectors, ghosts, unattached config, and objects that belong to another product.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: kgateway}
+spec:
+  controllerName: kgateway.dev/kgateway
+  parametersRef: {group: gateway.kgateway.dev, kind: GatewayParameters, name: proxy-defaults, namespace: kgateway-system}
+status: {conditions: [{type: Accepted, status: "True"}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: ent}
+spec: {controllerName: solo.io/enterprise-kgateway}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: idle}
+spec: {controllerName: solo.io/enterprise-kgateway}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: other}
+spec: {controllerName: example.test/other}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayParameters
+metadata: {name: proxy-defaults, namespace: kgateway-system}
+spec: {kube: {envoyContainer: {resources: {requests: {cpu: 100m}}}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kgateway, namespace: kgateway-system, labels: {app.kubernetes.io/name: kgateway}}
+spec: {replicas: 1, selector: {matchLabels: {app: c}}, template: {metadata: {labels: {app: c}}, spec: {containers: [{name: c, image: "example.test/kgateway:v2.1.0"}]}}}
+status: {replicas: 1, readyReplicas: 0}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: enterprise-kgateway, namespace: kgateway-system, labels: {app.kubernetes.io/name: enterprise-kgateway}}
+spec: {replicas: 1, selector: {matchLabels: {app: e}}, template: {metadata: {labels: {app: e}}, spec: {containers: [{name: c, image: "example.test/enterprise-kgateway:2.3.0"}]}}}
+status: {replicas: 1, readyReplicas: 1}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: waf-server-ent, namespace: kgateway-system, labels: {gateway.solo.io/extension: solo-waf, gateway.solo.io/gatewayclass: ent}}
+spec: {replicas: 1, selector: {matchLabels: {app: w}}, template: {metadata: {labels: {app: w}}, spec: {containers: [{name: c, image: "example.test/waf:2.3.0"}]}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ext-auth-service-ent, namespace: kgateway-system, labels: {gateway.solo.io/extension: solo-ext-auth, gateway.solo.io/gatewayclass: ent}}
+spec: {replicas: 1, selector: {matchLabels: {app: a}}, template: {metadata: {labels: {app: a}}, spec: {containers: [{name: c, image: "example.test/extauth:2.3.0"}]}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: waf-server-idle, namespace: kgateway-system, labels: {gateway.solo.io/extension: solo-waf, gateway.solo.io/gatewayclass: idle}}
+spec: {replicas: 1, selector: {matchLabels: {app: i}}, template: {metadata: {labels: {app: i}}, spec: {containers: [{name: c, image: "example.test/waf:2.3.0"}]}}}
+---
+# ── Open source Gateway ──
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: web, namespace: shop}
+spec:
+  gatewayClassName: kgateway
+  listeners:
+    - {name: http, port: 80, protocol: HTTP}
+    - {name: https, port: 443, protocol: HTTPS, hostname: "*.shop.test", tls: {certificateRefs: [{name: shop-cert, namespace: certs}]}}
+status: {conditions: [{type: Programmed, status: "True"}]}
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata: {name: shop-cert, namespace: certs}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: Gateway, namespace: shop}]
+  to: [{group: "", kind: Secret, name: shop-cert}]
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata: {name: nobody, namespace: certs}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: empty}]
+  to: [{group: "", kind: Service}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata: {name: extra, namespace: shop}
+spec: {parentRef: {name: web}, listeners: [{name: alt, port: 8081, protocol: HTTP}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: store, namespace: shop, labels: {tier: front}}
+spec:
+  hostnames: [www.shop.test]
+  parentRefs: [{name: web, sectionName: https}]
+  rules:
+    - name: cart
+      matches: [{path: {type: PathPrefix, value: /cart}}]
+      backendRefs: [{name: cart, port: 80, weight: 90}, {name: cart-v2, port: 80, weight: 10}]
+    - name: pay
+      matches: [{path: {type: Exact, value: /pay}, method: POST}]
+      filters: [{type: RequestMirror, requestMirror: {backendRef: {name: audit, port: 80}}}]
+      backendRefs: [{group: gateway.kgateway.dev, kind: Backend, name: payments}]
+    - name: health
+      matches: [{path: {value: /healthz}}]
+      filters: [{type: ExtensionRef, extensionRef: {group: gateway.kgateway.dev, kind: DirectResponse, name: healthy}}]
+    - matches: [{path: {value: /team}}]
+      backendRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: "*", namespace: team}]
+    - matches: [{path: {value: /named}}]
+      backendRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: one, namespace: team}]
+    - matches: [{path: {value: /lost}}]
+      backendRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: lost, namespace: team}]
+    - matches: [{path: {value: /nolabel}}]
+      backendRefs: [{group: delegation.kgateway.dev, kind: label, name: nolabel}]
+    - matches: [{path: {value: /pool}}]
+      backendRefs: [{group: inference.networking.k8s.io, kind: InferencePool, name: llm}]
+status:
+  parents:
+    - controllerName: kgateway.dev/kgateway
+      conditions: [{type: Accepted, status: "True"}, {type: ResolvedRefs, status: "False", reason: BackendNotFound, message: no audit}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: one, namespace: team}
+spec: {rules: [{backendRefs: [{name: one, port: 80}]}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: picky, namespace: team}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: someone-else, namespace: shop}]
+  rules: [{backendRefs: [{name: one, port: 80}]}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: one, namespace: team}
+spec: {ports: [{name: http, port: 80}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cart, namespace: shop, labels: {app: cart}}
+spec: {ports: [{name: http, port: 80}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cart-v2, namespace: shop, labels: {app: cart}}
+spec: {ports: [{name: http, port: 80}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata: {name: grpc, namespace: shop}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: ListenerSet, name: extra}]
+  rules: [{matches: [{method: {service: cart.Cart, method: Add}}], backendRefs: [{name: cart, port: 80}]}]
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata: {name: tcp, namespace: shop}
+spec: {parentRefs: [{name: web}], rules: [{backendRefs: [{name: cart, port: 80}]}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata: {name: tls, namespace: shop}
+spec: {parentRefs: [{name: web}], hostnames: [tls.shop.test], rules: [{backendRefs: [{name: cart, port: 80}]}]}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: Backend
+metadata: {name: payments, namespace: shop}
+spec: {type: PriorityGroups, priorityGroups: [{backendRefs: [{name: pay-a}]}, {backendRefs: [{name: pay-gone}]}]}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: Backend
+metadata: {name: pay-a, namespace: shop}
+spec: {type: Static, static: {hosts: [{host: pay.example.test, port: 443}]}}
+status: {conditions: [{type: Accepted, status: "True"}]}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: DirectResponse
+metadata: {name: healthy, namespace: shop}
+spec: {status: 200, body: ok}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: DirectResponse
+metadata: {name: unused-response, namespace: shop}
+spec: {status: 404}
+---
+# ── Open source policies ──
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: TrafficPolicy
+metadata: {name: front, namespace: shop}
+spec:
+  targetSelectors: [{group: gateway.networking.k8s.io, kind: HTTPRoute, matchLabels: {tier: front}}]
+  extAuth: {extensionRef: {name: authz}}
+  jwtAuth: {extensionRef: {name: gone-extension}}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: TrafficPolicy
+metadata: {name: two-rules, namespace: shop}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: store, sectionName: cart}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: store, sectionName: pay}
+  retry: {attempts: 2}
+status:
+  ancestors:
+    - controllerName: kgateway.dev/kgateway
+      ancestorRef: {kind: Gateway, name: web}
+      conditions: [{type: Accepted, status: "True"}, {type: Attached, status: "False", reason: Overridden, message: lost to front}]
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: TrafficPolicy
+metadata: {name: wrong-target, namespace: shop}
+spec: {targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: no-such-route}], retry: {attempts: 1}}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: TrafficPolicy
+metadata: {name: no-match, namespace: shop}
+spec: {targetSelectors: [{group: gateway.networking.k8s.io, kind: HTTPRoute, matchLabels: {tier: back}}], retry: {attempts: 1}}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayExtension
+metadata: {name: authz, namespace: shop}
+spec: {type: ExtAuth, extAuth: {grpcService: {backendRef: {name: authz, namespace: security, port: 9000}}}}
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata: {name: from-shop, namespace: security}
+spec:
+  from: [{group: gateway.kgateway.dev, kind: GatewayExtension, namespace: shop}]
+  to: [{group: "", kind: Service, name: authz}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: authz, namespace: security}
+spec: {ports: [{name: grpc, port: 9000}]}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: ListenerPolicy
+metadata: {name: https-only, namespace: shop}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: web, sectionName: https}]
+  default: {httpSettings: {accessLog: [{openTelemetry: {grpcService: {backendRef: {name: otel, port: 4317}}}}], useRemoteAddress: true}}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: HTTPListenerPolicy
+metadata: {name: legacy-listener, namespace: shop}
+spec: {targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: web}], mergeSlashes: true}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: BackendConfigPolicy
+metadata: {name: pool, namespace: shop}
+spec:
+  targetSelectors: [{group: "", kind: Service, matchLabels: {app: cart}}]
+  targetRefs: [{group: gateway.kgateway.dev, kind: Backend, name: pay-a}]
+  tls: {secretRef: {name: pay-ca}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata: {name: cart-tls, namespace: shop}
+spec:
+  targetRefs: [{group: "", kind: Service, name: cart, sectionName: http}]
+  validation: {hostname: cart.shop.test, caCertificateRefs: [{group: "", kind: ConfigMap, name: cart-ca}]}
+---
+# ── Enterprise Gateway ──
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: ent, namespace: ent}
+spec:
+  gatewayClassName: ent
+  infrastructure: {parametersRef: {group: enterprisekgateway.solo.io, kind: EnterpriseKgatewayParameters, name: ent-proxy}}
+  listeners: [{name: http, port: 80, protocol: HTTP}]
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayParameters
+metadata: {name: ent-proxy, namespace: ent}
+spec: {kube: {deployment: {replicas: 2}, sharedExtensions: {waf: {enabled: false}}}}
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayParameters
+metadata: {name: forgotten, namespace: ent}
+spec: {kube: {deployment: {replicas: 1}}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: api, namespace: ent}
+spec:
+  parentRefs: [{name: ent}]
+  rules:
+    - backendRefs: [{group: enterprisekgateway.solo.io, kind: EnterpriseKgatewayDestinationSelector, name: by-header}]
+      filters: [{type: ExtensionRef, extensionRef: {group: enterprisekgateway.solo.io, kind: EnterpriseKgatewayTrafficPolicy, name: from-filter}}]
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayDestinationSelector
+metadata: {name: by-header, namespace: ent}
+spec: {header: {name: x-destination}}
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata: {name: from-filter, namespace: ent}
+spec: {entWAF: {wafPolicyRef: {name: rules}}}
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata: {name: auth-off, namespace: ent}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: api}]
+  entExtAuth: {disable: {}}
+  entRateLimit: {global: {rateLimitConfigRefs: [{name: per-user}, {name: gone-limit, namespace: limits}]}}
+---
+apiVersion: waf.solo.io/v1alpha1
+kind: WAFPolicy
+metadata: {name: rules, namespace: ent}
+spec: {customDirectives: [{inline: "SecRuleEngine On"}]}
+---
+apiVersion: ratelimit.solo.io/v1alpha1
+kind: RateLimitConfig
+metadata: {name: per-user, namespace: ent}
+spec: {raw: {descriptors: [{key: user, rateLimit: {requestsPerUnit: 5, unit: MINUTE}}]}}
+status: {state: REJECTED, message: bad descriptor}
+---
+apiVersion: extauth.solo.io/v1
+kind: AuthConfig
+metadata: {name: spare, namespace: ent}
+spec: {configs: [{oauth2: {oidcAuthorizationCode: {clientSecretRef: {name: oidc-client, namespace: ent}}}}]}
+---
+# ── Another product's side of the cluster ──
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: web, namespace: foreign}
+spec: {gatewayClassName: other, listeners: [{name: http, port: 80, protocol: HTTP}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: theirs, namespace: foreign}
+spec: {parentRefs: [{name: web}], rules: [{backendRefs: [{name: app, namespace: foreign-app, port: 80}]}]}
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata: {name: theirs, namespace: foreign-app}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: foreign}]
+  to: [{group: "", kind: Service}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata: {name: theirs, namespace: foreign-app}
+spec: {targetRefs: [{group: "", kind: Service, name: app}], validation: {hostname: app.test, wellKnownCACertificates: System}}
