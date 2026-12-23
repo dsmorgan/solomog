@@ -1,0 +1,53 @@
+# Gloo Edge serves tenant A (not moved) and tenant C (mid-move: both gateways serve it until the
+# load balancer or DNS flips). Tenant B has been moved: it has no VirtualService here.
+# Discovery is off in this install, so the Upstream is declared. Istio auto mTLS (Settings
+# istioOptions.enableAutoMtls) gives it the mesh certificate from the sds container.
+apiVersion: gloo.solo.io/v1
+kind: Upstream
+metadata:
+  name: backend
+  namespace: sbs-edge
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+spec:
+  kube:
+    serviceName: backend
+    serviceNamespace: sbs-backend
+    servicePort: 80
+---
+apiVersion: gateway.solo.io/v1
+kind: VirtualService
+metadata:
+  name: tenant-a
+  namespace: sbs-edge
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side, sbs.solomog.io/tenant: tenant-a}
+spec:
+  virtualHost:
+    domains: [tenant-a.sbs.test]
+    options:
+      headerManipulation:
+        requestHeadersToAdd:
+          - header: {key: X-Sbs-Gateway, value: gloo-edge}
+    routes:
+      - matchers: [{prefix: /}]
+        routeAction:
+          single:
+            upstream: {name: backend, namespace: sbs-edge}
+---
+apiVersion: gateway.solo.io/v1
+kind: VirtualService
+metadata:
+  name: tenant-c
+  namespace: sbs-edge
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side, sbs.solomog.io/tenant: tenant-c}
+spec:
+  virtualHost:
+    domains: [tenant-c.sbs.test]
+    options:
+      headerManipulation:
+        requestHeadersToAdd:
+          - header: {key: X-Sbs-Gateway, value: gloo-edge}
+    routes:
+      - matchers: [{prefix: /}]
+        routeAction:
+          single:
+            upstream: {name: backend, namespace: sbs-edge}

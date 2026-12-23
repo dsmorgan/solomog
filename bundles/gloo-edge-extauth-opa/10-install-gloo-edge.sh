@@ -22,6 +22,7 @@
 #   EDGEOPA_EXTAUTH_LOG_LEVEL    extauth LOG_LEVEL (debug|info|warn|...) default unset (info)
 #   EDGEOPA_EXTAUTH_TIMEOUT      Settings extauth requestTimeout         default unset (200ms)
 #   EDGEOPA_ENVOY_CONCURRENCY    Envoy --concurrency (worker threads)    default unset (node cores)
+#   EDGEOPA_RATE_LIMIT           true → Gloo Edge rate limiter + Redis   default false
 # License: GLOO_GATEWAY_LICENSE_KEY from .env (falls back to SOLO_LICENSE_KEY).
 set -euo pipefail
 
@@ -34,6 +35,8 @@ EA_LIM="${EDGEOPA_EXTAUTH_CPU_LIMIT:-}"
 EA_LOG="${EDGEOPA_EXTAUTH_LOG_LEVEL:-}"
 EA_TIMEOUT="${EDGEOPA_EXTAUTH_TIMEOUT:-}"
 ENVOY_CONC="${EDGEOPA_ENVOY_CONCURRENCY:-}"
+RATE_LIMIT="${EDGEOPA_RATE_LIMIT:-false}"
+case "$RATE_LIMIT" in true|false) ;; *) echo "ERROR: EDGEOPA_RATE_LIMIT=$RATE_LIMIT: use true or false" >&2; exit 1 ;; esac
 # shellcheck source=/dev/null
 . "${SOLOMOG_LIB:?run through solomog apply}/gloo-edge.sh"
 
@@ -84,7 +87,7 @@ cat >"$values" <<EOF
 global:
   extensions:
     rateLimit:
-      enabled: false
+      enabled: $RATE_LIMIT
 $ea_block
 gloo:
   discovery:
@@ -125,7 +128,8 @@ $envoy_args
 EOF
 
 echo "    replicas=$REPLICAS proxy cpu=$PX_REQ/$PX_LIM extauth cpu=${EA_REQ:-none}/${EA_LIM:-none}" \
-     "extauth log=${EA_LOG:-info} timeout=${EA_TIMEOUT:-200ms} envoy concurrency=${ENVOY_CONC:-cores}"
+     "extauth log=${EA_LOG:-info} timeout=${EA_TIMEOUT:-200ms} envoy concurrency=${ENVOY_CONC:-cores}" \
+     "rate limit=$RATE_LIMIT"
 GLOO_EDGE_EXTAUTH=sidecar gloo_edge_sync "$CONTEXT" "$values"
 
 kubectl --context "$CONTEXT" -n gloo-system rollout status deploy/gateway-proxy --timeout=300s

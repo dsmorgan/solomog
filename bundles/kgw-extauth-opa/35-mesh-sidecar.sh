@@ -6,7 +6,7 @@
 # its own class, so copy them onto its parameters. Without them, istiod rejects the sidecar's
 # identity and the new proxy pods never become ready. Does nothing on a cluster without it.
 set -euo pipefail
-istio="$(kubectl --context "$CONTEXT" -n kgateway-system get gatewayparameters istio-mesh \
+istio="$(kubectl --context "$CONTEXT" -n kgateway-system get gatewayparameters.gateway.kgateway.dev istio-mesh \
            -o jsonpath='{.spec.kube.istio}' 2>/dev/null || true)"
 if [ -z "$istio" ]; then
   echo "    no GatewayParameters/istio-mesh: not an Istio auto-mTLS cluster, nothing to do"

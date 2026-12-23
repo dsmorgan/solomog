@@ -6,7 +6,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$here/helpers/lib.sh"
 
-want="$(k -n "$EXT_NS" get gatewayparameters istio-mesh -o json 2>/dev/null \
+want="$(k -n "$EXT_NS" get gatewayparameters.gateway.kgateway.dev istio-mesh -o json 2>/dev/null \
         | jq -r '.spec.kube.istio.istioProxyContainer | "\(.image.registry)/\(.image.repository):\(.image.tag) \(.istioMetaClusterId)"' || true)"
 if [ -z "$want" ]; then
   echo "  skip: no GatewayParameters/istio-mesh (kgateway isn't running with Istio auto mTLS)"

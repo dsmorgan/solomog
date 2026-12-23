@@ -29,6 +29,12 @@
 #   KGATEWAY_SKIP_SHARED_CRDS  true → don't install the ext-auth / rate-limit / WAF CRDs
 #                      because another Solo chart (agentgateway) already owns them. Required
 #                      when co-installing with agentgateway. Enterprise only, CLI-only.
+#
+# Shared CRDs are also skipped one by one, with no flag, when the cluster already has them under
+# another owner (enterprise only): a Gloo Edge Enterprise install puts an unowned
+# ratelimitconfigs.ratelimit.solo.io on the cluster from its chart's crds/ directory, and Helm
+# refuses to adopt it ("invalid ownership metadata"). Same schema on both products, so kgateway
+# uses the existing copy. The presync hook prints what it skipped.
 
 bases:
   - ../commons.yaml
@@ -77,7 +83,22 @@ releases:
        watch for skew if you exercise kgateway ext-auth/rate-limit/WAF. */ -}}
 {{- $elsCRD    := and (eq .Environment.Name "enterprise") (eq (env "KGATEWAY_ELS_CRD") "true") }}
 {{- $skipShared := and (eq .Environment.Name "enterprise") (eq (env "KGATEWAY_SKIP_SHARED_CRDS") "true") }}
-{{- if or $elsCRD $skipShared }}
+{{- /* Per-CRD ownership check: a shared CRD that exists under another owner (another release,
+       or none, as Gloo Edge's crds/ directory leaves it) is skipped. Needs a cluster, so it's
+       off when SOLO_CONTEXT is unset (helmfile build). One representative CRD per switch. */ -}}
+{{- $foreign := dict }}
+{{- if and (eq .Environment.Name "enterprise") (env "SOLO_CONTEXT") (not $skipShared) }}
+{{- range $crd, $switch := dict "ratelimitconfigs.ratelimit.solo.io" "installRateLimitCRDs" "authconfigs.extauth.solo.io" "installExtAuthCRDs" "wafpolicies.waf.solo.io" "installWAFPolicyCRD" }}
+{{- $obj := exec "kubectl" (list "--context" (env "SOLO_CONTEXT") "get" "crd" $crd "--ignore-not-found" "-o" "json") | fromYaml }}
+{{- if hasKey ($obj | default dict) "metadata" }}
+{{- $owner := index (index $obj.metadata "annotations" | default dict) "meta.helm.sh/release-name" | default "" }}
+{{- if ne $owner "kgateway-crds" }}
+{{- $_ := set $foreign $switch (printf "%s (owner: %s)" $crd ($owner | default "none, chart crds/ or kubectl")) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if or $elsCRD $skipShared $foreign }}
     values:
 {{- if $elsCRD }}
       - installEnterpriseListenerSetCRD: true
@@ -87,11 +108,20 @@ releases:
         installRateLimitCRDs: false
         installWAFPolicyCRD: false
 {{- end }}
+{{- range $switch, $why := $foreign }}
+      - {{ $switch }}: false
+{{- end }}
 {{- end }}
     # kgateway implements the Gateway API: install its upstream CRDs first, at the version this
     # kgateway line is validated against (KGATEWAY_GATEWAY_API_VERSION; community uses
     # GATEWAY_API_VERSION). Never downgrade: if a newer bundle is already installed, keep it and warn.
     hooks:
+{{- range $switch, $why := $foreign }}
+      - events: ["presync"]
+        showlogs: true
+        command: echo
+        args: ["NOTE: kgateway-crds skips {{ $why }}; it keeps the copy already on the cluster ({{ $switch }}=false)."]
+{{- end }}
       - events: ["presync"]
         showlogs: true
         command: bash

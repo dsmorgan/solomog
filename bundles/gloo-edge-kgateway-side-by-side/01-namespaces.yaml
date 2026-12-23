@@ -1,0 +1,27 @@
+# sbs-backend: the one backend both gateways share, in the Istio sidecar mesh.
+# sbs-edge:    Gloo Edge objects (Upstream, VirtualServices).
+# sbs-gw:      the kgateway Gateway, its HTTPRoutes and its proxy.
+# sbs-client:  a curl pod outside the mesh, standing in for the load balancer.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sbs-backend
+  labels: {istio-injection: enabled, solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sbs-edge
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sbs-gw
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sbs-client
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side}

@@ -1,0 +1,72 @@
+# One backend for every tenant: go-httpbin in the mesh, STRICT mTLS. /headers echoes the request
+# headers, including X-Sbs-Gateway (set by whichever gateway routed it) and the
+# X-Forwarded-Client-Cert the backend's sidecar adds with the caller's SPIFFE identity.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: sbs-backend
+  labels: {app: backend, solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: backend}}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:v2.15.0
+          ports: [{containerPort: 8080}]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: sbs-backend
+  labels: {app: backend, solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+spec:
+  selector: {app: backend}
+  ports: [{name: http, port: 80, targetPort: 8080}]
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: strict
+  namespace: sbs-backend
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+spec:
+  mtls: {mode: STRICT}
+---
+# The kgateway HTTPRoutes live in sbs-gw and point at this Service.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: from-sbs-gw
+  namespace: sbs-backend
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: sbs-gw}]
+  to: [{group: "", kind: Service, name: backend}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client
+  namespace: sbs-client
+  labels: {app: client, solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: client}}
+  template:
+    metadata:
+      labels: {app: client}
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.11.1
+          command: ["sleep", "infinity"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}

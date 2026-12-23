@@ -7,7 +7,8 @@
 #
 # Reads from the environment: GLOO_EDGE_VERSION (versions.env, or a shell prefix for one run),
 # the license (GLOO_EDGE_LICENSE_KEY, else GLOO_GATEWAY_LICENSE_KEY, else SOLO_LICENSE_KEY),
-# GLOO_EDGE_EXTAUTH (standalone | sidecar | off), and EDITION (default enterprise).
+# GLOO_EDGE_EXTAUTH (standalone | sidecar | off), GLOO_EDGE_ISTIO (true → Istio sidecar
+# certificates in gateway-proxy, read from the installed istiod), and EDITION (default enterprise).
 # The values file is optional, is layered last, and must be an absolute path.
 
 # gloo_edge_sync <context> [values-file]
@@ -36,8 +37,9 @@ gloo_edge_sync() {
     return 1
   fi
 
-  echo "    gloo-edge ${GLOO_EDGE_VERSION} (${edition}, extauth=${GLOO_EDGE_EXTAUTH:-standalone})${values:+ + $(basename "$values")}"
-  GLOO_EDGE_VALUES="$values" helmfile sync \
+  echo "    gloo-edge ${GLOO_EDGE_VERSION} (${edition}, extauth=${GLOO_EDGE_EXTAUTH:-standalone}, istio=${GLOO_EDGE_ISTIO:-false})${values:+ + $(basename "$values")}"
+  # SOLO_CONTEXT: values/gloo-edge/istio.yaml.gotmpl reads istiod from this cluster.
+  SOLO_CONTEXT="$ctx" GLOO_EDGE_VALUES="$values" helmfile sync \
     -f "$repo/helmfiles/products/gloo-edge.yaml.gotmpl" \
     -e "$edition" \
     --kube-context "$ctx"

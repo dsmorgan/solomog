@@ -1,0 +1,45 @@
+# kgateway serves tenant B (moved) and tenant C (mid-move). Default GatewayClass, so the proxy
+# gets the Istio sidecar from GatewayParameters/istio-mesh (solomog kgateway:with-istio).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sbs
+  namespace: sbs-gw
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side}
+spec:
+  gatewayClassName: enterprise-kgateway
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 8080
+      allowedRoutes: {namespaces: {from: Same}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tenant-b
+  namespace: sbs-gw
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side, sbs.solomog.io/tenant: tenant-b}
+spec:
+  parentRefs: [{name: sbs}]
+  hostnames: [tenant-b.sbs.test]
+  rules:
+    - filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {add: [{name: X-Sbs-Gateway, value: kgateway}]}
+      backendRefs: [{name: backend, namespace: sbs-backend, port: 80}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tenant-c
+  namespace: sbs-gw
+  labels: {solomog.io/bundle: gloo-edge-kgateway-side-by-side, sbs.solomog.io/tenant: tenant-c}
+spec:
+  parentRefs: [{name: sbs}]
+  hostnames: [tenant-c.sbs.test]
+  rules:
+    - filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {add: [{name: X-Sbs-Gateway, value: kgateway}]}
+      backendRefs: [{name: backend, namespace: sbs-backend, port: 80}]

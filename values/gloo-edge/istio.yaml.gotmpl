@@ -1,0 +1,56 @@
+{{- /*
+  Gloo Edge in an Istio sidecar mesh (GLOO_EDGE_ISTIO=true, enterprise). The gateway-proxy pod
+  gets two more containers: `istio-proxy` (pilot-agent with DISABLE_ENVOY, which only fetches
+  the workload certificate from istiod) and `sds` (serves that certificate to Envoy). Settings
+  turn on Istio integration and auto mTLS, so Upstreams for meshed Services use Istio mTLS.
+
+  The chart's defaults are proxyv2 1.22.0, cluster "Kubernetes" and mesh "cluster.local".
+  istiod refuses that identity when the mesh names its cluster (solomog names it after the vind
+  cluster), so this file reads image, CLUSTER_ID, meshId and Service from the installed istiod,
+  as scripts/kgateway-istio-params.sh does for kgateway. Install Istio first.
+*/ -}}
+{{- $ctx := env "SOLO_CONTEXT" }}
+{{- if not $ctx }}{{ fail "GLOO_EDGE_ISTIO=true needs SOLO_CONTEXT (run through solomog)" }}{{ end }}
+{{- $ns := env "ISTIO_NAMESPACE" | default "istio-system" }}
+{{- $deps := exec "kubectl" (list "--context" $ctx "-n" $ns "get" "deploy" "-l" "app=istiod" "-o" "json") | fromYaml }}
+{{- if not (index ($deps | default dict) "items") }}
+{{- fail (printf "GLOO_EDGE_ISTIO=true but there's no istiod in %s on %s. Install Istio first (solomog istio:sidecar:single or kgateway:with-istio)." $ns $ctx) }}
+{{- end }}
+{{- $dep := index $deps.items 0 }}
+{{- $rev := index (index $dep.metadata "labels" | default dict) "istio.io/rev" | default "default" }}
+{{- $image := "" }}
+{{- $cluster := "Kubernetes" }}
+{{- range $dep.spec.template.spec.containers }}
+{{- if eq .name "discovery" }}
+{{- $image = .image }}
+{{- range (index . "env" | default list) }}{{ if eq .name "CLUSTER_ID" }}{{ $cluster = .value }}{{ end }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if not (contains "/pilot:" $image) }}
+{{- fail (printf "GLOO_EDGE_ISTIO=true: can't derive the sidecar image from istiod's image %q (want <registry>/pilot:<tag>)" $image) }}
+{{- end }}
+{{- $cm := "istio" }}{{ if ne $rev "default" }}{{ $cm = printf "istio-%s" $rev }}{{ end }}
+{{- $svc := "istiod" }}{{ if ne $rev "default" }}{{ $svc = printf "istiod-%s" $rev }}{{ end }}
+{{- $mesh := exec "kubectl" (list "--context" $ctx "-n" $ns "get" "cm" $cm "-o" "jsonpath={.data.mesh}") | fromYaml }}
+{{- $meshId := index ($mesh | default dict) "meshId" | default (index (index ($mesh | default dict) "defaultConfig" | default dict) "meshId") | default "cluster.local" }}
+global:
+  istioSDS:
+    enabled: true
+  # enabled: auto mTLS does nothing without it; gloo logs "Istio integration must be enabled to
+  # use auto mTLS" on every translation and sends plaintext. It adds no sidecar injection to the
+  # gateway (enableIstioSidecarOnGateway stays false).
+  istioIntegration:
+    enabled: true
+    enableAutoMtls: true
+  glooMtls:
+    istioProxy:
+      image:
+        registry: {{ regexReplaceAll "/pilot:.*$" $image "" | quote }}
+        repository: proxyv2
+        tag: {{ regexReplaceAll "^.*/pilot:" $image "" | quote }}
+gloo:
+  gatewayProxies:
+    gatewayProxy:
+      istioDiscoveryAddress: "{{ $svc }}.{{ $ns }}.svc:15012"
+      istioMetaClusterId: {{ $cluster | quote }}
+      istioMetaMeshId: {{ $meshId | quote }}

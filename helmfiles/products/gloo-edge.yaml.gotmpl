@@ -20,6 +20,10 @@
 #   GLOO_EDGE_VALUES   absolute path to one more values file, layered last. Bundles use it
 #                      for replicas, resources, access logs and Envoy args. stack.sh makes a
 #                      relative path absolute against the solomog repo.
+#   GLOO_EDGE_ISTIO    true → layer values/gloo-edge/istio.yaml.gotmpl: the gateway-proxy pod gets
+#                      `istio-proxy` (certificates only) and `sds` containers, and Settings turn on
+#                      Istio auto mTLS. Image, cluster ID and mesh ID come from the installed
+#                      istiod, so install Istio first. Enterprise only.
 #
 # No Gateway API CRDs: classic Edge mode doesn't use them.
 
@@ -33,6 +37,10 @@ bases:
 {{- $extra := env "GLOO_EDGE_VALUES" }}
 {{- if not (has $extauth (list "standalone" "sidecar" "off")) }}
 {{- fail (printf "GLOO_EDGE_EXTAUTH=%q: use standalone, sidecar or off" $extauth) }}
+{{- end }}
+{{- $istio := eq (env "GLOO_EDGE_ISTIO") "true" }}
+{{- if and (not $enterprise) $istio }}
+{{- fail "GLOO_EDGE_ISTIO applies to EDITION=enterprise only" }}
 {{- end }}
 {{- if and (not $enterprise) (ne (env "GLOO_EDGE_EXTAUTH") "") }}
 {{- fail "GLOO_EDGE_EXTAUTH applies to EDITION=enterprise only (open-source Gloo Edge has no extauth)" }}
@@ -68,6 +76,9 @@ releases:
               enabled: {{ ne $extauth "off" }}
               envoySidecar: {{ eq $extauth "sidecar" }}
               standaloneDeployment: {{ eq $extauth "standalone" }}
+{{- end }}
+{{- if $istio }}
+      - ../../values/gloo-edge/istio.yaml.gotmpl
 {{- end }}
 {{- if $extra }}
       - "{{ $extra }}"
