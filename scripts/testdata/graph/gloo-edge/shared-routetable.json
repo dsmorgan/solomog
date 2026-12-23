@@ -1,0 +1,2127 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "enterprise.gloo.solo.io/v1",
+      "kind": "AuthConfig",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-extauth-opa"
+        },
+        "name": "edgeopa",
+        "namespace": "edgeopa"
+      },
+      "spec": {
+        "configs": [
+          {
+            "opaAuth": {
+              "modules": [
+                {
+                  "name": "edgeopa-policy",
+                  "namespace": "edgeopa"
+                }
+              ],
+              "query": "data.edgeopa.allow == true"
+            }
+          }
+        ]
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "client",
+        "namespace": "dlg-client"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "client"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "backend",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "backend"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backend"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "edgeopa-client",
+          "solomog.io/bundle": "gloo-edge-extauth-opa"
+        },
+        "name": "edgeopa-client",
+        "namespace": "edgeopa"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "edgeopa-client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "edgeopa-client"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "edgeopa-echo",
+          "solomog.io/bundle": "gloo-edge-extauth-opa"
+        },
+        "name": "edgeopa-echo",
+        "namespace": "edgeopa"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "edgeopa-echo"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "edgeopa-echo"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "echo",
+                "image": "hashicorp/http-echo:1.0.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 25,
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gateway-proxy-id": "gateway-proxy",
+          "gloo": "gateway-proxy"
+        },
+        "name": "gateway-proxy",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "gateway-proxy-id": "gateway-proxy",
+            "gloo": "gateway-proxy"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "gateway-proxy": "live",
+              "gateway-proxy-id": "gateway-proxy",
+              "gloo": "gateway-proxy"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "gateway-proxy",
+                "image": "quay.io/solo-io/gloo-ee-envoy-wrapper:1.22.9@sha256:388937586f045f5e347dd4eeb6ec9e3ddd70cb850a725c13cdd30255a22b2e3b",
+                "resources": {
+                  "limits": {
+                    "cpu": "1",
+                    "memory": "1Gi"
+                  },
+                  "requests": {
+                    "cpu": "50m",
+                    "memory": "256Mi"
+                  }
+                }
+              },
+              {
+                "name": "extauth",
+                "image": "quay.io/solo-io/extauth-ee:1.22.9@sha256:ab3689c549d7b9a510fa5d6d2a8693dd9fb396ff977a798eb2f81bc188d337a5"
+              },
+              {
+                "name": "sds",
+                "image": "quay.io/solo-io/sds-ee:1.22.9@sha256:be979bd7cbbcca87901c163c2761b2c33b2099a3034681a7af60616d1c76ccd9"
+              },
+              {
+                "name": "istio-proxy",
+                "image": "docker.io/istio/proxyv2:1.28.10"
+              }
+            ],
+            "serviceAccountName": "gateway-proxy"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 10,
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gloo": "gloo"
+        },
+        "name": "gloo",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "gloo": "gloo"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "gloo": "gloo"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "gloo",
+                "image": "quay.io/solo-io/gloo-ee:1.22.9@sha256:d3a02ec9e18f9ca28b54ce46f8536b4964f5a943617643e779e6bb49882a0bbd",
+                "resources": {
+                  "requests": {
+                    "cpu": "500m",
+                    "memory": "256Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "gloo"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 3,
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gloo": "rate-limit"
+        },
+        "name": "rate-limit",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "gloo": "rate-limit"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "gloo": "rate-limit"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "rate-limit",
+                "image": "quay.io/solo-io/rate-limit-ee:1.22.9@sha256:0828a7f8f18d9228af068c70e4efa396ab4a75c828e92f2c94aa09f838426983"
+              }
+            ],
+            "serviceAccountName": "rate-limit"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gloo": "redis"
+        },
+        "name": "redis",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "gloo": "redis"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "gloo": "redis"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "redis",
+                "image": "docker.io/redis:8.6.8-alpine"
+              }
+            ],
+            "initContainers": [
+              {
+                "name": "createconf",
+                "image": "docker.io/busybox:1.28"
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "backend",
+        "namespace": "sbs-backend"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "backend"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backend"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "client",
+        "namespace": "sbs-client"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "client"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "Gateway",
+      "metadata": {
+        "generation": 114,
+        "labels": {
+          "app": "gloo"
+        },
+        "name": "gateway-proxy",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "bindAddress": "::",
+        "bindPort": 8080,
+        "httpGateway": {},
+        "options": {
+          "accessLoggingService": {
+            "accessLog": [
+              {
+                "fileSink": {
+                  "jsonFormat": {
+                    "duration": "%DURATION%",
+                    "method": "%REQ(:METHOD)%",
+                    "path": "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%",
+                    "response_code": "%RESPONSE_CODE%",
+                    "response_code_details": "%RESPONSE_CODE_DETAILS%",
+                    "response_flags": "%RESPONSE_FLAGS%",
+                    "test_id": "%REQ(X-EDGEOPA-TEST)%",
+                    "upstream_cluster": "%UPSTREAM_CLUSTER%",
+                    "x_forwarded_for": "%REQ(X-FORWARDED-FOR)%"
+                  },
+                  "path": "/dev/stdout"
+                }
+              }
+            ]
+          }
+        },
+        "proxyNames": [
+          "gateway-proxy"
+        ],
+        "ssl": false,
+        "useProxyProto": false
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "Gateway",
+      "metadata": {
+        "generation": 113,
+        "labels": {
+          "app": "gloo"
+        },
+        "name": "gateway-proxy-ssl",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "bindAddress": "::",
+        "bindPort": 8443,
+        "httpGateway": {},
+        "options": {
+          "accessLoggingService": {
+            "accessLog": [
+              {
+                "fileSink": {
+                  "jsonFormat": {
+                    "duration": "%DURATION%",
+                    "method": "%REQ(:METHOD)%",
+                    "path": "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%",
+                    "response_code": "%RESPONSE_CODE%",
+                    "response_code_details": "%RESPONSE_CODE_DETAILS%",
+                    "response_flags": "%RESPONSE_FLAGS%",
+                    "test_id": "%REQ(X-EDGEOPA-TEST)%",
+                    "upstream_cluster": "%UPSTREAM_CLUSTER%",
+                    "x_forwarded_for": "%REQ(X-FORWARDED-FOR)%"
+                  },
+                  "path": "/dev/stdout"
+                }
+              }
+            ]
+          }
+        },
+        "proxyNames": [
+          "gateway-proxy"
+        ],
+        "ssl": true,
+        "useProxyProto": false
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "client-9574557dc-",
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "pod-template-hash": "9574557dc"
+        },
+        "name": "client-9574557dc-t7p2b",
+        "namespace": "dlg-client",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "client-9574557dc"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "backend-8674fcf96f-",
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "pod-template-hash": "8674fcf96f"
+        },
+        "name": "backend-8674fcf96f-246b9",
+        "namespace": "dlg-shared",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "backend-8674fcf96f"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "edgeopa-client-c77c84cf-",
+        "generation": 1,
+        "labels": {
+          "app": "edgeopa-client",
+          "pod-template-hash": "c77c84cf"
+        },
+        "name": "edgeopa-client-c77c84cf-ntmtp",
+        "namespace": "edgeopa",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "edgeopa-client-c77c84cf"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "edgeopa-echo-6d56c4d788-",
+        "generation": 1,
+        "labels": {
+          "app": "edgeopa-echo",
+          "pod-template-hash": "6d56c4d788"
+        },
+        "name": "edgeopa-echo-6d56c4d788-8ppdx",
+        "namespace": "edgeopa",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "edgeopa-echo-6d56c4d788"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "echo",
+            "image": "hashicorp/http-echo:1.0.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "gateway-proxy-6588c8df58-",
+        "generation": 1,
+        "labels": {
+          "gateway-proxy": "live",
+          "gateway-proxy-id": "gateway-proxy",
+          "gloo": "gateway-proxy",
+          "pod-template-hash": "6588c8df58"
+        },
+        "name": "gateway-proxy-6588c8df58-cxv9k",
+        "namespace": "gloo-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "gateway-proxy-6588c8df58"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "gateway-proxy",
+            "image": "quay.io/solo-io/gloo-ee-envoy-wrapper:1.22.9@sha256:388937586f045f5e347dd4eeb6ec9e3ddd70cb850a725c13cdd30255a22b2e3b",
+            "resources": {
+              "limits": {
+                "cpu": "1",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "memory": "256Mi"
+              }
+            }
+          },
+          {
+            "name": "extauth",
+            "image": "quay.io/solo-io/extauth-ee:1.22.9@sha256:ab3689c549d7b9a510fa5d6d2a8693dd9fb396ff977a798eb2f81bc188d337a5"
+          },
+          {
+            "name": "sds",
+            "image": "quay.io/solo-io/sds-ee:1.22.9@sha256:be979bd7cbbcca87901c163c2761b2c33b2099a3034681a7af60616d1c76ccd9"
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "gateway-proxy"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "gloo.solo.io/oss-image-tag": "1.22.11"
+        },
+        "generateName": "gloo-6b49fdcf56-",
+        "generation": 1,
+        "labels": {
+          "gloo": "gloo",
+          "pod-template-hash": "6b49fdcf56"
+        },
+        "name": "gloo-6b49fdcf56-skg75",
+        "namespace": "gloo-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "gloo-6b49fdcf56"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "gloo",
+            "image": "quay.io/solo-io/gloo-ee:1.22.9@sha256:d3a02ec9e18f9ca28b54ce46f8536b4964f5a943617643e779e6bb49882a0bbd",
+            "resources": {
+              "requests": {
+                "cpu": "500m",
+                "memory": "256Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "gloo"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "rate-limit-7fccddcc88-",
+        "generation": 1,
+        "labels": {
+          "gloo": "rate-limit",
+          "pod-template-hash": "7fccddcc88"
+        },
+        "name": "rate-limit-7fccddcc88-lkbm8",
+        "namespace": "gloo-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "rate-limit-7fccddcc88"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "rate-limit",
+            "image": "quay.io/solo-io/rate-limit-ee:1.22.9@sha256:0828a7f8f18d9228af068c70e4efa396ab4a75c828e92f2c94aa09f838426983"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "rate-limit"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "redis-79f7f85c76-",
+        "generation": 1,
+        "labels": {
+          "gloo": "redis",
+          "pod-template-hash": "79f7f85c76"
+        },
+        "name": "redis-79f7f85c76-6hnhz",
+        "namespace": "gloo-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "redis-79f7f85c76"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "redis",
+            "image": "docker.io/redis:8.6.8-alpine"
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "createconf",
+            "image": "docker.io/busybox:1.28"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "istio.io/rev": "default"
+        },
+        "generateName": "backend-8674fcf96f-",
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "pod-template-hash": "8674fcf96f",
+          "security.istio.io/tlsMode": "istio",
+          "service.istio.io/canonical-name": "backend",
+          "service.istio.io/canonical-revision": "latest",
+          "topology.istio.io/network": "geopa"
+        },
+        "name": "backend-8674fcf96f-p9tmc",
+        "namespace": "sbs-backend",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "backend-8674fcf96f"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "istio-init",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "limits": {
+                "cpu": "2",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "limits": {
+                "cpu": "2",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            },
+            "restartPolicy": "Always"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "client-9574557dc-",
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "pod-template-hash": "9574557dc"
+        },
+        "name": "client-9574557dc-fcfrb",
+        "namespace": "sbs-client",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "client-9574557dc"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "RouteTable",
+      "metadata": {
+        "generation": 46,
+        "labels": {
+          "dlg/table": "inf-global",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "inf-global",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "routes": [
+          {
+            "matchers": [
+              {
+                "prefix": "/anything/shared/info"
+              }
+            ],
+            "options": {
+              "headerManipulation": {
+                "requestHeadersToAdd": [
+                  {
+                    "header": {
+                      "key": "X-Dlg-Route",
+                      "value": "inf-global"
+                    }
+                  }
+                ]
+              }
+            },
+            "routeAction": {
+              "single": {
+                "upstream": {
+                  "name": "backend",
+                  "namespace": "dlg-shared"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "RouteTable",
+      "metadata": {
+        "generation": 46,
+        "labels": {
+          "dlg/table": "tenant-a",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-a",
+        "namespace": "dlg-tenant-a"
+      },
+      "spec": {
+        "routes": [
+          {
+            "matchers": [
+              {
+                "prefix": "/anything/app/v1"
+              }
+            ],
+            "options": {
+              "headerManipulation": {
+                "requestHeadersToAdd": [
+                  {
+                    "header": {
+                      "key": "X-Dlg-Route",
+                      "value": "tenant-a"
+                    }
+                  }
+                ]
+              }
+            },
+            "routeAction": {
+              "single": {
+                "upstream": {
+                  "name": "backend",
+                  "namespace": "dlg-shared"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "RouteTable",
+      "metadata": {
+        "generation": 46,
+        "labels": {
+          "dlg/table": "tenant-b",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-b",
+        "namespace": "dlg-tenant-b"
+      },
+      "spec": {
+        "routes": [
+          {
+            "matchers": [
+              {
+                "prefix": "/anything/app/v1"
+              }
+            ],
+            "options": {
+              "headerManipulation": {
+                "requestHeadersToAdd": [
+                  {
+                    "header": {
+                      "key": "X-Dlg-Route",
+                      "value": "tenant-b"
+                    }
+                  }
+                ]
+              },
+              "timeout": "3s"
+            },
+            "routeAction": {
+              "single": {
+                "upstream": {
+                  "name": "backend",
+                  "namespace": "dlg-shared"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "backend",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app": "backend"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-extauth-opa"
+        },
+        "name": "edgeopa-echo",
+        "namespace": "edgeopa"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 5678,
+            "protocol": "TCP",
+            "targetPort": 5678
+          }
+        ],
+        "selector": {
+          "app": "edgeopa-echo"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gateway-proxy-id": "gateway-proxy",
+          "gloo": "gateway-proxy"
+        },
+        "name": "gateway-proxy",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          },
+          {
+            "name": "https",
+            "port": 443,
+            "protocol": "TCP",
+            "targetPort": 8443
+          }
+        ],
+        "selector": {
+          "gateway-proxy": "live",
+          "gateway-proxy-id": "gateway-proxy"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gloo": "gloo"
+        },
+        "name": "gloo",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc-xds",
+            "port": 9977,
+            "protocol": "TCP",
+            "targetPort": 9977
+          },
+          {
+            "name": "rest-xds",
+            "port": 9976,
+            "protocol": "TCP",
+            "targetPort": 9976
+          },
+          {
+            "name": "grpc-validation",
+            "port": 9988,
+            "protocol": "TCP",
+            "targetPort": 9988
+          },
+          {
+            "name": "grpc-proxydebug",
+            "port": 9966,
+            "protocol": "TCP",
+            "targetPort": 9966
+          },
+          {
+            "name": "wasm-cache",
+            "port": 9979,
+            "protocol": "TCP",
+            "targetPort": 9979
+          },
+          {
+            "name": "https",
+            "port": 443,
+            "protocol": "TCP",
+            "targetPort": 8443
+          }
+        ],
+        "selector": {
+          "gloo": "gloo"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gloo": "rate-limit"
+        },
+        "name": "rate-limit",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc",
+            "port": 18081,
+            "protocol": "TCP",
+            "targetPort": 18081
+          }
+        ],
+        "selector": {
+          "gloo": "rate-limit"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gloo": "redis"
+        },
+        "name": "redis",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "redis",
+            "port": 6379,
+            "protocol": "TCP",
+            "targetPort": 6379
+          }
+        ],
+        "selector": {
+          "gloo": "redis"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app": "backend",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "backend",
+        "namespace": "sbs-backend"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app": "backend"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "gloo.solo.io/v1",
+      "kind": "Settings",
+      "metadata": {
+        "generation": 6,
+        "labels": {
+          "app": "gloo",
+          "app.kubernetes.io/managed-by": "Helm",
+          "gloo": "settings"
+        },
+        "name": "default",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "discovery": {
+          "fdsMode": "WHITELIST"
+        },
+        "discoveryNamespace": "gloo-system",
+        "extauth": {
+          "extauthzServerRef": {
+            "name": "extauth-sidecar",
+            "namespace": "gloo-system"
+          },
+          "transportApiVersion": "V3",
+          "userIdHeader": "x-user-id"
+        },
+        "gateway": {
+          "enableGatewayController": true,
+          "isolateVirtualHostsBySslConfig": false,
+          "readGatewaysFromAllNamespaces": false,
+          "validation": {
+            "allowWarnings": true,
+            "alwaysAccept": true,
+            "disableTransformationValidation": false,
+            "fullEnvoyValidation": false,
+            "proxyValidationServerAddr": "gloo:9988",
+            "serverEnabled": true,
+            "validationServerGrpcMaxSizeBytes": 104857600,
+            "warnMissingTlsSecret": true,
+            "warnRouteShortCircuiting": false
+          }
+        },
+        "gloo": {
+          "disableKubernetesDestinations": false,
+          "disableProxyGarbageCollection": false,
+          "enableAutoWebsocketTransformationPassthrough": false,
+          "enableRestEds": false,
+          "invalidConfigPolicy": {
+            "invalidRouteResponseBody": "Gloo Gateway has invalid configuration. Administrators should run `glooctl check` to find and fix config errors.",
+            "invalidRouteResponseCode": 404,
+            "replaceInvalidRoutes": false
+          },
+          "istioOptions": {
+            "appendXForwardedHost": true,
+            "enableAutoMtls": true,
+            "enableIntegration": true
+          },
+          "proxyDebugBindAddr": "0.0.0.0:9966",
+          "regexMaxProgramSize": 1024,
+          "restXdsBindAddr": "0.0.0.0:9976",
+          "xdsBindAddr": "0.0.0.0:9977"
+        },
+        "kubernetesArtifactSource": {},
+        "kubernetesConfigSource": {},
+        "kubernetesSecretSource": {},
+        "ratelimitServer": {
+          "rateLimitBeforeAuth": false,
+          "ratelimitServerRef": {
+            "name": "rate-limit",
+            "namespace": "gloo-system"
+          }
+        },
+        "refreshRate": "60s"
+      },
+      "status": {
+        "statuses": {}
+      }
+    },
+    {
+      "apiVersion": "gloo.solo.io/v1",
+      "kind": "Upstream",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "backend",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "kube": {
+          "serviceName": "backend",
+          "serviceNamespace": "dlg-shared",
+          "servicePort": 80
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gloo.solo.io/v1",
+      "kind": "Upstream",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-extauth-opa"
+        },
+        "name": "edgeopa-echo",
+        "namespace": "edgeopa"
+      },
+      "spec": {
+        "kube": {
+          "serviceName": "edgeopa-echo",
+          "serviceNamespace": "edgeopa",
+          "servicePort": 5678
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gloo.solo.io/v1",
+      "kind": "Upstream",
+      "metadata": {
+        "generation": 7,
+        "labels": {
+          "app": "gloo",
+          "gloo": "extauth"
+        },
+        "name": "extauth",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "healthChecks": [
+          {
+            "grpcHealthCheck": {
+              "serviceName": "ext-auth"
+            },
+            "healthyThreshold": 3,
+            "interval": "10s",
+            "noTrafficInterval": "10s",
+            "timeout": "5s",
+            "unhealthyThreshold": 3
+          }
+        ],
+        "kube": {
+          "serviceName": "extauth",
+          "serviceNamespace": "gloo-system",
+          "servicePort": 8083,
+          "serviceSpec": {
+            "grpc": {}
+          }
+        },
+        "useHttp2": true
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reason": "warning: \n  2 errors occurred:\n\t* Upstream name:\"extauth\" namespace:\"gloo-system\" references the service 'extauth' which does not exist in namespace 'gloo-system'\n\t* cluster was configured improperly by one or more plugins: cluster type STATIC specified but LoadAssignment was empty\n\n",
+            "reportedBy": "gloo",
+            "state": "Warning"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gloo.solo.io/v1",
+      "kind": "Upstream",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "app": "gloo",
+          "gloo": "extauth"
+        },
+        "name": "extauth-sidecar",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "pipe": {
+          "path": "/usr/share/shared-data/.sock"
+        },
+        "useHttp2": true
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gloo.solo.io/v1",
+      "kind": "Upstream",
+      "metadata": {
+        "generation": 8,
+        "labels": {
+          "app": "gloo",
+          "gloo": "rate-limit"
+        },
+        "name": "rate-limit",
+        "namespace": "gloo-system"
+      },
+      "spec": {
+        "healthChecks": [
+          {
+            "grpcHealthCheck": {
+              "serviceName": "ratelimit"
+            },
+            "healthyThreshold": 3,
+            "interval": "10s",
+            "noTrafficInterval": "10s",
+            "timeout": "5s",
+            "unhealthyThreshold": 3
+          }
+        ],
+        "kube": {
+          "serviceName": "rate-limit",
+          "serviceNamespace": "gloo-system",
+          "servicePort": 18081,
+          "serviceSpec": {
+            "grpc": {}
+          }
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gloo.solo.io/v1",
+      "kind": "Upstream",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "backend",
+        "namespace": "sbs-edge"
+      },
+      "spec": {
+        "kube": {
+          "serviceName": "backend",
+          "serviceNamespace": "sbs-backend",
+          "servicePort": 80
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "VirtualService",
+      "metadata": {
+        "generation": 46,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-a",
+        "namespace": "dlg-gw"
+      },
+      "spec": {
+        "virtualHost": {
+          "domains": [
+            "tenant-a.dlg.test"
+          ],
+          "routes": [
+            {
+              "delegateAction": {
+                "selector": {
+                  "labels": {
+                    "dlg/table": "tenant-a"
+                  },
+                  "namespaces": [
+                    "*"
+                  ]
+                }
+              },
+              "matchers": [
+                {
+                  "prefix": "/anything/app"
+                }
+              ],
+              "options": {
+                "timeout": "7s"
+              }
+            },
+            {
+              "delegateAction": {
+                "selector": {
+                  "labels": {
+                    "dlg/table": "inf-global"
+                  },
+                  "namespaces": [
+                    "*"
+                  ]
+                }
+              },
+              "matchers": [
+                {
+                  "prefix": "/anything/shared"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "VirtualService",
+      "metadata": {
+        "generation": 46,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-b",
+        "namespace": "dlg-gw"
+      },
+      "spec": {
+        "virtualHost": {
+          "domains": [
+            "tenant-b.dlg.test"
+          ],
+          "routes": [
+            {
+              "delegateAction": {
+                "selector": {
+                  "labels": {
+                    "dlg/table": "tenant-b"
+                  },
+                  "namespaces": [
+                    "*"
+                  ]
+                }
+              },
+              "matchers": [
+                {
+                  "prefix": "/anything/app"
+                }
+              ],
+              "options": {
+                "timeout": "7s"
+              }
+            },
+            {
+              "delegateAction": {
+                "selector": {
+                  "labels": {
+                    "dlg/table": "inf-global"
+                  },
+                  "namespaces": [
+                    "*"
+                  ]
+                }
+              },
+              "matchers": [
+                {
+                  "prefix": "/anything/shared"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "VirtualService",
+      "metadata": {
+        "generation": 113,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-extauth-opa"
+        },
+        "name": "edgeopa",
+        "namespace": "edgeopa"
+      },
+      "spec": {
+        "virtualHost": {
+          "domains": [
+            "edgeopa.test"
+          ],
+          "options": {
+            "extauth": {
+              "configRef": {
+                "name": "edgeopa",
+                "namespace": "edgeopa"
+              }
+            }
+          },
+          "routes": [
+            {
+              "matchers": [
+                {
+                  "prefix": "/"
+                }
+              ],
+              "routeAction": {
+                "single": {
+                  "upstream": {
+                    "name": "edgeopa-echo",
+                    "namespace": "edgeopa"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "VirtualService",
+      "metadata": {
+        "generation": 4,
+        "labels": {
+          "sbs.solomog.io/tenant": "tenant-a",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "tenant-a",
+        "namespace": "sbs-edge"
+      },
+      "spec": {
+        "virtualHost": {
+          "domains": [
+            "tenant-a.sbs.test"
+          ],
+          "options": {
+            "headerManipulation": {
+              "requestHeadersToAdd": [
+                {
+                  "header": {
+                    "key": "X-Sbs-Gateway",
+                    "value": "gloo-edge"
+                  }
+                }
+              ]
+            }
+          },
+          "routes": [
+            {
+              "matchers": [
+                {
+                  "prefix": "/"
+                }
+              ],
+              "routeAction": {
+                "single": {
+                  "upstream": {
+                    "name": "backend",
+                    "namespace": "sbs-edge"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.solo.io/v1",
+      "kind": "VirtualService",
+      "metadata": {
+        "generation": 80,
+        "labels": {
+          "sbs.solomog.io/tenant": "tenant-c",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "tenant-c",
+        "namespace": "sbs-edge"
+      },
+      "spec": {
+        "virtualHost": {
+          "domains": [
+            "tenant-c.sbs.test"
+          ],
+          "options": {
+            "headerManipulation": {
+              "requestHeadersToAdd": [
+                {
+                  "header": {
+                    "key": "X-Sbs-Gateway",
+                    "value": "gloo-edge"
+                  }
+                }
+              ]
+            }
+          },
+          "routes": [
+            {
+              "matchers": [
+                {
+                  "prefix": "/"
+                }
+              ],
+              "routeAction": {
+                "single": {
+                  "upstream": {
+                    "name": "backend",
+                    "namespace": "sbs-edge"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "status": {
+        "statuses": {
+          "gloo-system": {
+            "reportedBy": "gloo",
+            "state": "Accepted",
+            "subresourceStatuses": {
+              "*v1.Proxy.gateway-proxy_gloo-system": {
+                "reportedBy": "gloo",
+                "state": "Accepted"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

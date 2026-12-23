@@ -1,0 +1,47 @@
+{
+  "id": "gloo-edge",
+  "label": "Gloo Edge",
+  "order": 30,
+  "detect": [
+    "gateways.gateway.solo.io",
+    "virtualservices.gateway.solo.io",
+    "routetables.gateway.solo.io",
+    "httpgateways.gateway.solo.io",
+    "tcpgateways.gateway.solo.io",
+    "upstreamgroups.gloo.solo.io",
+    "authconfigs.enterprise.gloo.solo.io"
+  ],
+  "resources": [
+    {"name": "gateways.gateway.solo.io", "kind": "Gateway"},
+    {"name": "httpgateways.gateway.solo.io", "kind": "MatchableHttpGateway"},
+    {"name": "tcpgateways.gateway.solo.io", "kind": "MatchableTcpGateway"},
+    {"name": "virtualservices.gateway.solo.io", "kind": "VirtualService"},
+    {"name": "routetables.gateway.solo.io", "kind": "RouteTable"},
+    {"name": "virtualhostoptions.gateway.solo.io", "kind": "VirtualHostOption"},
+    {"name": "routeoptions.gateway.solo.io", "kind": "RouteOption"},
+    {"name": "listeneroptions.gateway.solo.io", "kind": "ListenerOption"},
+    {"name": "httplisteneroptions.gateway.solo.io", "kind": "HttpListenerOption"},
+    {"name": "upstreams.gloo.solo.io", "kind": "Upstream"},
+    {"name": "upstreamgroups.gloo.solo.io", "kind": "UpstreamGroup"},
+    {"name": "settings.gloo.solo.io", "kind": "Settings"},
+    {"name": "proxies.gloo.solo.io", "kind": "Proxy"},
+    {"name": "authconfigs.enterprise.gloo.solo.io", "kind": "AuthConfig"},
+    {"name": "ratelimitconfigs.ratelimit.solo.io", "kind": "RateLimitConfig"}
+  ],
+  "kinds": {
+    "gloo-edge/Gateway": {"color": "#7aa2ff", "shape": "round-rectangle", "w": 40, "h": 30, "label": "Gateway (Gloo Edge)"},
+    "MatchableHttpGateway": {"color": "#4dd0e1", "shape": "round-rectangle", "w": 34, "h": 22},
+    "MatchableTcpGateway": {"color": "#4dd0e1", "shape": "cut-rectangle", "w": 34, "h": 22},
+    "gloo-edge/VirtualService": {"color": "#5fe3a1", "shape": "ellipse", "w": 32, "h": 32, "label": "VirtualService (Gloo Edge)"},
+    "RouteTable": {"color": "#c3e88d", "shape": "round-tag", "w": 32, "h": 24},
+    "UpstreamGroup": {"color": "#ffb74d", "shape": "rhomboid", "w": 36, "h": 24},
+    "Upstream": {"color": "#ffcb6b", "shape": "diamond", "w": 30, "h": 30},
+    "gloo-edge/AuthConfig": {"color": "#ffab91", "shape": "round-pentagon", "w": 30, "h": 30, "label": "AuthConfig (Gloo Edge)"},
+    "VirtualHostOption": {"color": "#f78c6c", "shape": "hexagon", "w": 26, "h": 26},
+    "RouteOption": {"color": "#f48fb1", "shape": "hexagon", "w": 26, "h": 26},
+    "HttpListenerOption": {"color": "#d7a86e", "shape": "hexagon", "w": 26, "h": 26},
+    "ListenerOption": {"color": "#bcaaa4", "shape": "hexagon", "w": 26, "h": 26},
+    "Settings": {"color": "#90a4ae", "shape": "round-rectangle", "w": 26, "h": 26}
+  },
+  "unusedNote": "no Gloo Edge Gateway leads to it. For a VirtualService: no Gateway selects it, or none with the same TLS setting"
+}
