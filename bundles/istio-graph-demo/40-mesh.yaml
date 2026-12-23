@@ -1,0 +1,61 @@
+# Visible in istiodemo-gw too, because that gateway routes to these subsets.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: catalog
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  exportTo: [".", istiodemo-gw]
+  host: catalog.istiodemo-shop.svc.cluster.local
+  trafficPolicy: {connectionPool: {tcp: {connectTimeout: 2s}}}
+  subsets:
+    - {name: v1, labels: {version: v1}}
+    - {name: v2, labels: {version: v2}, trafficPolicy: {loadBalancer: {simple: ROUND_ROBIN}}}
+---
+# No gateway: this is for calls between sidecars. Beta testers get v2, everyone else v1.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: catalog-beta
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  exportTo: ["."]
+  gateways: [mesh]
+  hosts: [catalog]
+  http:
+    - name: beta
+      match: [{headers: {x-beta: {exact: "true"}}}]
+      route: [{destination: {host: catalog, subset: v2}}]
+    - name: default
+      route: [{destination: {host: catalog, subset: v1}}]
+---
+# An outside host. The endpoint is a pod in this bundle, so the tests need no internet.
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: rates
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  exportTo: ["."]
+  hosts: [rates.istiodemo.example]
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports: [{number: 80, name: http, protocol: HTTP}]
+  endpoints: [{address: rates.istiodemo-partner.svc.cluster.local}]
+---
+# No VirtualService routes to this host. The rule still applies to every sidecar that calls it.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: rates
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  exportTo: ["."]
+  host: rates.istiodemo.example
+  trafficPolicy:
+    tls: {mode: DISABLE}
+    connectionPool: {tcp: {connectTimeout: 2s}}

@@ -1,0 +1,2186 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "security.istio.io/v1",
+      "kind": "AuthorizationPolicy",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "catalog-callers",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "action": "ALLOW",
+        "rules": [
+          {
+            "from": [
+              {
+                "source": {
+                  "namespaces": [
+                    "istiodemo-gw"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "from": [
+              {
+                "source": {
+                  "serviceAccounts": [
+                    "client"
+                  ]
+                }
+              }
+            ],
+            "to": [
+              {
+                "operation": {
+                  "methods": [
+                    "GET"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "selector": {
+          "matchLabels": {
+            "app": "catalog"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "istiod",
+          "app.kubernetes.io/instance": "istiod",
+          "app.kubernetes.io/managed-by": "Helm",
+          "app.kubernetes.io/name": "istiod",
+          "app.kubernetes.io/part-of": "istio",
+          "app.kubernetes.io/version": "1.28.10",
+          "helm.sh/chart": "istiod-1.28.10",
+          "install.operator.istio.io/owning-resource": "unknown",
+          "istio": "pilot",
+          "istio.io/rev": "default",
+          "operator.istio.io/component": "Pilot",
+          "release": "istiod"
+        },
+        "name": "istiod",
+        "namespace": "istio-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "istio": "pilot"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "istiod",
+              "app.kubernetes.io/instance": "istiod",
+              "app.kubernetes.io/managed-by": "Helm",
+              "app.kubernetes.io/name": "istiod",
+              "app.kubernetes.io/part-of": "istio",
+              "app.kubernetes.io/version": "1.28.10",
+              "helm.sh/chart": "istiod-1.28.10",
+              "install.operator.istio.io/owning-resource": "unknown",
+              "istio": "pilot",
+              "istio.io/dataplane-mode": "none",
+              "istio.io/rev": "default",
+              "operator.istio.io/component": "Pilot",
+              "sidecar.istio.io/inject": "false"
+            },
+            "annotations": {
+              "sidecar.istio.io/inject": "false"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "discovery",
+                "image": "docker.io/istio/pilot:1.28.10",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "istiod"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "annotations": {
+          "networking.istio.io/service-type": "ClusterIP"
+        },
+        "generation": 1,
+        "labels": {
+          "gateway.istio.io/managed": "istio.io-gateway-controller",
+          "gateway.networking.k8s.io/gateway-class-name": "istio",
+          "gateway.networking.k8s.io/gateway-name": "api",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "api-istio",
+        "namespace": "istiodemo-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1beta1",
+            "kind": "Gateway",
+            "name": "api"
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "gateway.networking.k8s.io/gateway-name": "api"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "gateway.istio.io/managed": "istio.io-gateway-controller",
+              "gateway.networking.k8s.io/gateway-class-name": "istio",
+              "gateway.networking.k8s.io/gateway-name": "api",
+              "service.istio.io/canonical-name": "api-istio",
+              "service.istio.io/canonical-revision": "latest",
+              "sidecar.istio.io/inject": "false",
+              "solomog.io/bundle": "istio-graph-demo"
+            },
+            "annotations": {
+              "istio.io/rev": "default",
+              "networking.istio.io/service-type": "ClusterIP"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "istio-proxy",
+                "image": "docker.io/istio/proxyv2:1.28.10",
+                "resources": {
+                  "limits": {
+                    "cpu": "2",
+                    "memory": "1Gi"
+                  },
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "api-istio"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "istio": "istiodemo-ingress",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "ingress",
+        "namespace": "istiodemo-gw"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "istio": "istiodemo-ingress"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "istio": "istiodemo-ingress",
+              "sidecar.istio.io/inject": "true",
+              "solomog.io/bundle": "istio-graph-demo"
+            },
+            "annotations": {
+              "inject.istio.io/templates": "gateway"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "istio-proxy",
+                "image": "auto",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "64Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "ingress"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "client",
+        "namespace": "istiodemo-partner"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "client",
+              "solomog.io/bundle": "istio-graph-demo"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "app": "rates",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "rates",
+        "namespace": "istiodemo-partner"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "rates"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "rates",
+              "solomog.io/bundle": "istio-graph-demo"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "app": "catalog",
+          "solomog.io/bundle": "istio-graph-demo",
+          "version": "v1"
+        },
+        "name": "catalog-v1",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "catalog",
+            "version": "v1"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "catalog",
+              "solomog.io/bundle": "istio-graph-demo",
+              "version": "v1"
+            },
+            "annotations": {
+              "sidecar.istio.io/proxyCPU": "10m",
+              "sidecar.istio.io/proxyMemory": "64Mi"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "app": "catalog",
+          "solomog.io/bundle": "istio-graph-demo",
+          "version": "v2"
+        },
+        "name": "catalog-v2",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "catalog",
+            "version": "v2"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "catalog",
+              "solomog.io/bundle": "istio-graph-demo",
+              "version": "v2"
+            },
+            "annotations": {
+              "sidecar.istio.io/proxyCPU": "10m",
+              "sidecar.istio.io/proxyMemory": "64Mi"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "client",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "client",
+              "solomog.io/bundle": "istio-graph-demo"
+            },
+            "annotations": {
+              "sidecar.istio.io/proxyCPU": "10m",
+              "sidecar.istio.io/proxyMemory": "64Mi"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "client"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "app": "web",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "web",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "web"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "web",
+              "solomog.io/bundle": "istio-graph-demo"
+            },
+            "annotations": {
+              "sidecar.istio.io/proxyCPU": "10m",
+              "sidecar.istio.io/proxyMemory": "64Mi"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "networking.istio.io/v1",
+      "kind": "DestinationRule",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "catalog",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "exportTo": [
+          ".",
+          "istiodemo-gw"
+        ],
+        "host": "catalog.istiodemo-shop.svc.cluster.local",
+        "subsets": [
+          {
+            "labels": {
+              "version": "v1"
+            },
+            "name": "v1"
+          },
+          {
+            "labels": {
+              "version": "v2"
+            },
+            "name": "v2",
+            "trafficPolicy": {
+              "loadBalancer": {
+                "simple": "ROUND_ROBIN"
+              }
+            }
+          }
+        ],
+        "trafficPolicy": {
+          "connectionPool": {
+            "tcp": {
+              "connectTimeout": "2s"
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "networking.istio.io/v1",
+      "kind": "DestinationRule",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "rates",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "exportTo": [
+          "."
+        ],
+        "host": "rates.istiodemo.example",
+        "trafficPolicy": {
+          "connectionPool": {
+            "tcp": {
+              "connectTimeout": "2s"
+            }
+          },
+          "tls": {
+            "mode": "DISABLE"
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "Gateway",
+      "metadata": {
+        "annotations": {
+          "networking.istio.io/service-type": "ClusterIP"
+        },
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "api",
+        "namespace": "istiodemo-gw"
+      },
+      "spec": {
+        "gatewayClassName": "istio",
+        "infrastructure": {
+          "labels": {
+            "solomog.io/bundle": "istio-graph-demo"
+          }
+        },
+        "listeners": [
+          {
+            "allowedRoutes": {
+              "namespaces": {
+                "from": "Selector",
+                "selector": {
+                  "matchLabels": {
+                    "solomog.io/bundle": "istio-graph-demo"
+                  }
+                }
+              }
+            },
+            "hostname": "api.istiodemo.test",
+            "name": "http",
+            "port": 80,
+            "protocol": "HTTP"
+          }
+        ]
+      },
+      "status": {
+        "addresses": [
+          {
+            "type": "Hostname",
+            "value": "api-istio.istiodemo-gw.svc.cluster.local"
+          }
+        ],
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T17:41:38Z",
+            "message": "Resource accepted",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-12-23T17:41:38Z",
+            "message": "Resource programmed, assigned to service(s) api-istio.istiodemo-gw.svc.cluster.local:80",
+            "observedGeneration": 1,
+            "reason": "Programmed",
+            "status": "True",
+            "type": "Programmed"
+          }
+        ],
+        "listeners": [
+          {
+            "attachedRoutes": 1,
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T17:41:38Z",
+                "message": "No errors found",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T17:41:38Z",
+                "message": "No errors found",
+                "observedGeneration": 1,
+                "reason": "NoConflicts",
+                "status": "False",
+                "type": "Conflicted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T17:41:38Z",
+                "message": "No errors found",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "Programmed"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T17:41:38Z",
+                "message": "No errors found",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              }
+            ],
+            "name": "http",
+            "supportedKinds": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute"
+              },
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "GRPCRoute"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.istio.io/v1",
+      "kind": "Gateway",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "public",
+        "namespace": "istiodemo-gw"
+      },
+      "spec": {
+        "selector": {
+          "istio": "istiodemo-ingress"
+        },
+        "servers": [
+          {
+            "hosts": [
+              "./shop.istiodemo.test"
+            ],
+            "port": {
+              "name": "http",
+              "number": 8080,
+              "protocol": "HTTP"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "enterprise-kgateway"
+      },
+      "spec": {
+        "controllerName": "solo.io/enterprise-kgateway",
+        "description": "Standard class for managing Gateway API ingress traffic.",
+        "parametersRef": {
+          "group": "gateway.kgateway.dev",
+          "kind": "GatewayParameters",
+          "name": "istio-mesh",
+          "namespace": "kgateway-system"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:24:15Z",
+            "message": "GatewayClass accepted by kgateway controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "supportedFeatures": [
+          {
+            "name": "BackendTLSPolicy"
+          },
+          {
+            "name": "BackendTLSPolicySANValidation"
+          },
+          {
+            "name": "GRPCRoute"
+          },
+          {
+            "name": "GRPCRouteNamedRouteRule"
+          },
+          {
+            "name": "Gateway"
+          },
+          {
+            "name": "GatewayAddressEmpty"
+          },
+          {
+            "name": "GatewayBackendClientCertificate"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidation"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidationInsecureFallback"
+          },
+          {
+            "name": "GatewayHTTPListenerIsolation"
+          },
+          {
+            "name": "GatewayInfrastructurePropagation"
+          },
+          {
+            "name": "GatewayPort8080"
+          },
+          {
+            "name": "GatewayStaticAddresses"
+          },
+          {
+            "name": "HTTPRoute"
+          },
+          {
+            "name": "HTTPRoute303RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute307RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute308RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolH2C"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolWebSocket"
+          },
+          {
+            "name": "HTTPRouteBackendRequestHeaderModification"
+          },
+          {
+            "name": "HTTPRouteBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteCORS"
+          },
+          {
+            "name": "HTTPRouteDestinationPortMatching"
+          },
+          {
+            "name": "HTTPRouteHostRewrite"
+          },
+          {
+            "name": "HTTPRouteMethodMatching"
+          },
+          {
+            "name": "HTTPRouteNamedRouteRule"
+          },
+          {
+            "name": "HTTPRouteParentRefPort"
+          },
+          {
+            "name": "HTTPRoutePathRedirect"
+          },
+          {
+            "name": "HTTPRoutePathRewrite"
+          },
+          {
+            "name": "HTTPRoutePortRedirect"
+          },
+          {
+            "name": "HTTPRouteQueryParamMatching"
+          },
+          {
+            "name": "HTTPRouteRequestMirror"
+          },
+          {
+            "name": "HTTPRouteRequestMultipleMirrors"
+          },
+          {
+            "name": "HTTPRouteRequestPercentageMirror"
+          },
+          {
+            "name": "HTTPRouteRequestTimeout"
+          },
+          {
+            "name": "HTTPRouteResponseHeaderModification"
+          },
+          {
+            "name": "HTTPRouteRetry"
+          },
+          {
+            "name": "HTTPRouteRetryBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteRetryConnectionError"
+          },
+          {
+            "name": "HTTPRouteSchemeRedirect"
+          },
+          {
+            "name": "ListenerSet"
+          },
+          {
+            "name": "ReferenceGrant"
+          },
+          {
+            "name": "TCPRoute"
+          },
+          {
+            "name": "TLSRoute"
+          },
+          {
+            "name": "TLSRouteModeMixed"
+          },
+          {
+            "name": "TLSRouteModeTerminate"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "istio"
+      },
+      "spec": {
+        "controllerName": "istio.io/gateway-controller",
+        "description": "The default Istio GatewayClass"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:22:26Z",
+            "message": "Handled by Istio controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "istio-remote"
+      },
+      "spec": {
+        "controllerName": "istio.io/unmanaged-gateway",
+        "description": "Remote to this cluster. Does not deploy or affect configuration."
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:22:26Z",
+            "message": "Handled by Istio controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "annotations": {
+          "ambient.istio.io/waypoint-inbound-binding": "PROXY/15088"
+        },
+        "generation": 1,
+        "name": "kgateway-waypoint"
+      },
+      "spec": {
+        "controllerName": "solo.io/enterprise-kgateway",
+        "description": "Specialized class for Istio ambient mesh waypoint proxies."
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:24:15Z",
+            "message": "GatewayClass accepted by kgateway controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "supportedFeatures": [
+          {
+            "name": "BackendTLSPolicy"
+          },
+          {
+            "name": "BackendTLSPolicySANValidation"
+          },
+          {
+            "name": "GRPCRoute"
+          },
+          {
+            "name": "GRPCRouteNamedRouteRule"
+          },
+          {
+            "name": "Gateway"
+          },
+          {
+            "name": "GatewayAddressEmpty"
+          },
+          {
+            "name": "GatewayBackendClientCertificate"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidation"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidationInsecureFallback"
+          },
+          {
+            "name": "GatewayHTTPListenerIsolation"
+          },
+          {
+            "name": "GatewayInfrastructurePropagation"
+          },
+          {
+            "name": "GatewayPort8080"
+          },
+          {
+            "name": "GatewayStaticAddresses"
+          },
+          {
+            "name": "HTTPRoute"
+          },
+          {
+            "name": "HTTPRoute303RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute307RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute308RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolH2C"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolWebSocket"
+          },
+          {
+            "name": "HTTPRouteBackendRequestHeaderModification"
+          },
+          {
+            "name": "HTTPRouteBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteCORS"
+          },
+          {
+            "name": "HTTPRouteDestinationPortMatching"
+          },
+          {
+            "name": "HTTPRouteHostRewrite"
+          },
+          {
+            "name": "HTTPRouteMethodMatching"
+          },
+          {
+            "name": "HTTPRouteNamedRouteRule"
+          },
+          {
+            "name": "HTTPRouteParentRefPort"
+          },
+          {
+            "name": "HTTPRoutePathRedirect"
+          },
+          {
+            "name": "HTTPRoutePathRewrite"
+          },
+          {
+            "name": "HTTPRoutePortRedirect"
+          },
+          {
+            "name": "HTTPRouteQueryParamMatching"
+          },
+          {
+            "name": "HTTPRouteRequestMirror"
+          },
+          {
+            "name": "HTTPRouteRequestMultipleMirrors"
+          },
+          {
+            "name": "HTTPRouteRequestPercentageMirror"
+          },
+          {
+            "name": "HTTPRouteRequestTimeout"
+          },
+          {
+            "name": "HTTPRouteResponseHeaderModification"
+          },
+          {
+            "name": "HTTPRouteRetry"
+          },
+          {
+            "name": "HTTPRouteRetryBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteRetryConnectionError"
+          },
+          {
+            "name": "HTTPRouteSchemeRedirect"
+          },
+          {
+            "name": "ListenerSet"
+          },
+          {
+            "name": "ReferenceGrant"
+          },
+          {
+            "name": "TCPRoute"
+          },
+          {
+            "name": "TLSRoute"
+          },
+          {
+            "name": "TLSRouteModeMixed"
+          },
+          {
+            "name": "TLSRouteModeTerminate"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "catalog",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "hostnames": [
+          "api.istiodemo.test"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "api",
+            "namespace": "istiodemo-gw"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "catalog",
+                "port": 80,
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/hostname"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T17:41:38Z",
+                "message": "Route was valid",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T17:41:38Z",
+                "message": "All references resolved",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              }
+            ],
+            "controllerName": "istio.io/gateway-controller",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "api",
+              "namespace": "istiodemo-gw"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "security.istio.io/v1",
+      "kind": "PeerAuthentication",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "strict",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "mtls": {
+          "mode": "STRICT"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "sidecar.istio.io/inject": "false"
+        },
+        "generateName": "istiod-785759c7d7-",
+        "generation": 1,
+        "labels": {
+          "app": "istiod",
+          "app.kubernetes.io/instance": "istiod",
+          "app.kubernetes.io/managed-by": "Helm",
+          "app.kubernetes.io/name": "istiod",
+          "app.kubernetes.io/part-of": "istio",
+          "app.kubernetes.io/version": "1.28.10",
+          "helm.sh/chart": "istiod-1.28.10",
+          "install.operator.istio.io/owning-resource": "unknown",
+          "istio": "pilot",
+          "istio.io/dataplane-mode": "none",
+          "istio.io/rev": "default",
+          "operator.istio.io/component": "Pilot",
+          "pod-template-hash": "785759c7d7",
+          "sidecar.istio.io/inject": "false"
+        },
+        "name": "istiod-785759c7d7-cz4sb",
+        "namespace": "istio-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "istiod-785759c7d7"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "discovery",
+            "image": "docker.io/istio/pilot:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "istiod"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "istio.io/rev": "default",
+          "networking.istio.io/service-type": "ClusterIP"
+        },
+        "generateName": "api-istio-799769bf6b-",
+        "generation": 1,
+        "labels": {
+          "gateway.istio.io/managed": "istio.io-gateway-controller",
+          "gateway.networking.k8s.io/gateway-class-name": "istio",
+          "gateway.networking.k8s.io/gateway-name": "api",
+          "pod-template-hash": "799769bf6b",
+          "service.istio.io/canonical-name": "api-istio",
+          "service.istio.io/canonical-revision": "latest",
+          "sidecar.istio.io/inject": "false",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "api-istio-799769bf6b-pn5f8",
+        "namespace": "istiodemo-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "api-istio-799769bf6b"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "limits": {
+                "cpu": "2",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "api-istio"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "inject.istio.io/templates": "gateway",
+          "istio.io/rev": "default"
+        },
+        "generateName": "ingress-7f744f597b-",
+        "generation": 1,
+        "labels": {
+          "istio": "istiodemo-ingress",
+          "pod-template-hash": "7f744f597b",
+          "service.istio.io/canonical-name": "ingress",
+          "service.istio.io/canonical-revision": "latest",
+          "sidecar.istio.io/inject": "true",
+          "solomog.io/bundle": "istio-graph-demo",
+          "topology.istio.io/network": "geopa"
+        },
+        "name": "ingress-7f744f597b-thzm6",
+        "namespace": "istiodemo-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "ingress-7f744f597b"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "ingress"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "client-7bfc856465-",
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "pod-template-hash": "7bfc856465",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "client-7bfc856465-cjv7b",
+        "namespace": "istiodemo-partner",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "client-7bfc856465"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "rates-dd98c5884-",
+        "generation": 1,
+        "labels": {
+          "app": "rates",
+          "pod-template-hash": "dd98c5884",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "rates-dd98c5884-9xgbc",
+        "namespace": "istiodemo-partner",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "rates-dd98c5884"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "istio.io/rev": "default",
+          "sidecar.istio.io/proxyCPU": "10m",
+          "sidecar.istio.io/proxyMemory": "64Mi"
+        },
+        "generateName": "catalog-v1-f5c647fd9-",
+        "generation": 1,
+        "labels": {
+          "app": "catalog",
+          "pod-template-hash": "f5c647fd9",
+          "security.istio.io/tlsMode": "istio",
+          "service.istio.io/canonical-name": "catalog",
+          "service.istio.io/canonical-revision": "v1",
+          "solomog.io/bundle": "istio-graph-demo",
+          "topology.istio.io/network": "geopa",
+          "version": "v1"
+        },
+        "name": "catalog-v1-f5c647fd9-khdl5",
+        "namespace": "istiodemo-shop",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "catalog-v1-f5c647fd9"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "istio-init",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            }
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            },
+            "restartPolicy": "Always"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "istio.io/rev": "default",
+          "sidecar.istio.io/proxyCPU": "10m",
+          "sidecar.istio.io/proxyMemory": "64Mi"
+        },
+        "generateName": "catalog-v2-66d4744c56-",
+        "generation": 1,
+        "labels": {
+          "app": "catalog",
+          "pod-template-hash": "66d4744c56",
+          "security.istio.io/tlsMode": "istio",
+          "service.istio.io/canonical-name": "catalog",
+          "service.istio.io/canonical-revision": "v2",
+          "solomog.io/bundle": "istio-graph-demo",
+          "topology.istio.io/network": "geopa",
+          "version": "v2"
+        },
+        "name": "catalog-v2-66d4744c56-2bs9m",
+        "namespace": "istiodemo-shop",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "catalog-v2-66d4744c56"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "istio-init",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            }
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            },
+            "restartPolicy": "Always"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "istio.io/rev": "default",
+          "sidecar.istio.io/proxyCPU": "10m",
+          "sidecar.istio.io/proxyMemory": "64Mi"
+        },
+        "generateName": "client-6f878b7df-",
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "pod-template-hash": "6f878b7df",
+          "security.istio.io/tlsMode": "istio",
+          "service.istio.io/canonical-name": "client",
+          "service.istio.io/canonical-revision": "latest",
+          "solomog.io/bundle": "istio-graph-demo",
+          "topology.istio.io/network": "geopa"
+        },
+        "name": "client-6f878b7df-zhsvp",
+        "namespace": "istiodemo-shop",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "client-6f878b7df"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "istio-init",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            }
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            },
+            "restartPolicy": "Always"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "client"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "istio.io/rev": "default",
+          "sidecar.istio.io/proxyCPU": "10m",
+          "sidecar.istio.io/proxyMemory": "64Mi"
+        },
+        "generateName": "web-6447f55b8c-",
+        "generation": 1,
+        "labels": {
+          "app": "web",
+          "pod-template-hash": "6447f55b8c",
+          "security.istio.io/tlsMode": "istio",
+          "service.istio.io/canonical-name": "web",
+          "service.istio.io/canonical-revision": "latest",
+          "solomog.io/bundle": "istio-graph-demo",
+          "topology.istio.io/network": "geopa"
+        },
+        "name": "web-6447f55b8c-lr4wp",
+        "namespace": "istiodemo-shop",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "web-6447f55b8c"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "istio-init",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            }
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "64Mi"
+              }
+            },
+            "restartPolicy": "Always"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app": "istiod",
+          "app.kubernetes.io/instance": "istiod",
+          "app.kubernetes.io/managed-by": "Helm",
+          "app.kubernetes.io/name": "istiod",
+          "app.kubernetes.io/part-of": "istio",
+          "app.kubernetes.io/version": "1.28.10",
+          "helm.sh/chart": "istiod-1.28.10",
+          "install.operator.istio.io/owning-resource": "unknown",
+          "istio": "pilot",
+          "istio.io/rev": "default",
+          "operator.istio.io/component": "Pilot",
+          "release": "istiod"
+        },
+        "name": "istiod",
+        "namespace": "istio-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc-xds",
+            "port": 15010,
+            "protocol": "TCP",
+            "targetPort": 15010
+          },
+          {
+            "name": "https-dns",
+            "port": 15012,
+            "protocol": "TCP",
+            "targetPort": 15012
+          },
+          {
+            "name": "https-webhook",
+            "port": 443,
+            "protocol": "TCP",
+            "targetPort": 15017
+          },
+          {
+            "name": "http-monitoring",
+            "port": 15014,
+            "protocol": "TCP",
+            "targetPort": 15014
+          }
+        ],
+        "selector": {
+          "app": "istiod",
+          "istio": "pilot"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "annotations": {
+          "networking.istio.io/service-type": "ClusterIP"
+        },
+        "labels": {
+          "gateway.istio.io/managed": "istio.io-gateway-controller",
+          "gateway.networking.k8s.io/gateway-class-name": "istio",
+          "gateway.networking.k8s.io/gateway-name": "api",
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "api-istio",
+        "namespace": "istiodemo-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1beta1",
+            "kind": "Gateway",
+            "name": "api"
+          }
+        ]
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "appProtocol": "tcp",
+            "name": "status-port",
+            "port": 15021,
+            "protocol": "TCP",
+            "targetPort": 15021
+          },
+          {
+            "appProtocol": "http",
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 80
+          }
+        ],
+        "selector": {
+          "gateway.networking.k8s.io/gateway-name": "api"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "ingress",
+        "namespace": "istiodemo-gw"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "istio": "istiodemo-ingress"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "rates",
+        "namespace": "istiodemo-partner"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app": "rates"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "catalog",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app": "catalog"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "web",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app": "web"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "networking.istio.io/v1",
+      "kind": "ServiceEntry",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "rates",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "endpoints": [
+          {
+            "address": "rates.istiodemo-partner.svc.cluster.local"
+          }
+        ],
+        "exportTo": [
+          "."
+        ],
+        "hosts": [
+          "rates.istiodemo.example"
+        ],
+        "location": "MESH_EXTERNAL",
+        "ports": [
+          {
+            "name": "http",
+            "number": 80,
+            "protocol": "HTTP"
+          }
+        ],
+        "resolution": "DNS"
+      },
+      "status": {
+        "addresses": [
+          {
+            "host": "rates.istiodemo.example",
+            "value": "240.240.0.1"
+          },
+          {
+            "host": "rates.istiodemo.example",
+            "value": "2001:2::1"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.istio.io/v1",
+      "kind": "VirtualService",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "shop",
+        "namespace": "istiodemo-gw"
+      },
+      "spec": {
+        "exportTo": [
+          "."
+        ],
+        "gateways": [
+          "public"
+        ],
+        "hosts": [
+          "shop.istiodemo.test"
+        ],
+        "http": [
+          {
+            "match": [
+              {
+                "uri": {
+                  "prefix": "/catalog/"
+                }
+              }
+            ],
+            "name": "catalog",
+            "rewrite": {
+              "uri": "/"
+            },
+            "route": [
+              {
+                "destination": {
+                  "host": "catalog.istiodemo-shop.svc.cluster.local",
+                  "subset": "v1"
+                },
+                "weight": 80
+              },
+              {
+                "destination": {
+                  "host": "catalog.istiodemo-shop.svc.cluster.local",
+                  "subset": "v2"
+                },
+                "weight": 20
+              }
+            ]
+          },
+          {
+            "name": "web",
+            "route": [
+              {
+                "destination": {
+                  "host": "web.istiodemo-shop.svc.cluster.local"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.istio.io/v1",
+      "kind": "VirtualService",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "istio-graph-demo"
+        },
+        "name": "catalog-beta",
+        "namespace": "istiodemo-shop"
+      },
+      "spec": {
+        "exportTo": [
+          "."
+        ],
+        "gateways": [
+          "mesh"
+        ],
+        "hosts": [
+          "catalog"
+        ],
+        "http": [
+          {
+            "match": [
+              {
+                "headers": {
+                  "x-beta": {
+                    "exact": "true"
+                  }
+                }
+              }
+            ],
+            "name": "beta",
+            "route": [
+              {
+                "destination": {
+                  "host": "catalog",
+                  "subset": "v2"
+                }
+              }
+            ]
+          },
+          {
+            "name": "default",
+            "route": [
+              {
+                "destination": {
+                  "host": "catalog",
+                  "subset": "v1"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

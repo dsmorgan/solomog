@@ -1,0 +1,45 @@
+{
+  "id": "istio",
+  "label": "Istio",
+  "order": 50,
+  "controller": "^istio\\.io/|^istio(-waypoint|-remote|-east-west)?$",
+  "detect": [
+    "gateways.networking.istio.io", "virtualservices.networking.istio.io", "destinationrules.networking.istio.io",
+    "sidecars.networking.istio.io", "envoyfilters.networking.istio.io", "proxyconfigs.networking.istio.io",
+    "workloadentries.networking.istio.io", "workloadgroups.networking.istio.io",
+    "peerauthentications.security.istio.io", "authorizationpolicies.security.istio.io", "requestauthentications.security.istio.io",
+    "telemetries.telemetry.istio.io", "wasmplugins.extensions.istio.io"
+  ],
+  "resources": [
+    {"name": "gateways.networking.istio.io", "kind": "Gateway"},
+    {"name": "virtualservices.networking.istio.io", "kind": "VirtualService"},
+    {"name": "destinationrules.networking.istio.io", "kind": "DestinationRule"},
+    {"name": "serviceentries.networking.istio.io", "kind": "ServiceEntry"},
+    {"name": "workloadentries.networking.istio.io", "kind": "WorkloadEntry"},
+    {"name": "workloadgroups.networking.istio.io", "kind": "WorkloadGroup"},
+    {"name": "sidecars.networking.istio.io", "kind": "Sidecar"},
+    {"name": "envoyfilters.networking.istio.io", "kind": "EnvoyFilter"},
+    {"name": "proxyconfigs.networking.istio.io", "kind": "ProxyConfig"},
+    {"name": "peerauthentications.security.istio.io", "kind": "PeerAuthentication"},
+    {"name": "authorizationpolicies.security.istio.io", "kind": "AuthorizationPolicy"},
+    {"name": "requestauthentications.security.istio.io", "kind": "RequestAuthentication"},
+    {"name": "telemetries.telemetry.istio.io", "kind": "Telemetry"},
+    {"name": "wasmplugins.extensions.istio.io", "kind": "WasmPlugin"}
+  ],
+  "kinds": {
+    "istio/Gateway": {"label": "Gateway (Istio)", "color": "#5c7cfa", "shape": "round-rectangle", "w": 40, "h": 30},
+    "istio/VirtualService": {"label": "VirtualService (Istio)", "color": "#26c6a2", "shape": "ellipse", "w": 28, "h": 28},
+    "DestinationRule": {"color": "#4fc3f7", "shape": "rhomboid", "w": 34, "h": 24},
+    "WorkloadEntry": {"color": "#a1b56c", "shape": "ellipse", "w": 26, "h": 26},
+    "WorkloadGroup": {"color": "#a1b56c", "shape": "octagon", "w": 28, "h": 28},
+    "PeerAuthentication": {"color": "#ffd54f", "shape": "hexagon", "w": 28, "h": 28},
+    "AuthorizationPolicy": {"color": "#ff8a80", "shape": "hexagon", "w": 28, "h": 28},
+    "RequestAuthentication": {"color": "#ffab91", "shape": "hexagon", "w": 28, "h": 28},
+    "Telemetry": {"color": "#90a4ae", "shape": "hexagon", "w": 26, "h": 26},
+    "Sidecar": {"color": "#ce93d8", "shape": "hexagon", "w": 26, "h": 26},
+    "EnvoyFilter": {"color": "#e573b5", "shape": "hexagon", "w": 26, "h": 26},
+    "WasmPlugin": {"color": "#bcaaa4", "shape": "hexagon", "w": 26, "h": 26},
+    "ProxyConfig": {"color": "#8d99ae", "shape": "hexagon", "w": 26, "h": 26}
+  },
+  "unusedNote": "nothing in the mesh uses it: no gateway or sidecar traffic reaches it, or it selects nothing"
+}

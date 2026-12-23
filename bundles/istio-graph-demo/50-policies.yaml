@@ -1,0 +1,24 @@
+# Covers one namespace.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: strict
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  mtls: {mode: STRICT}
+---
+# Covers one workload: both gateways may call catalog, and the client pod may only read it.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: catalog-callers
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {app: catalog}}
+  action: ALLOW
+  rules:
+    - from: [{source: {namespaces: [istiodemo-gw]}}]
+    - from: [{source: {serviceAccounts: [client]}}]
+      to: [{operation: {methods: [GET]}}]

@@ -1,0 +1,69 @@
+# The gateway workload. istiod fills in the proxy image, because of the pod's gateway template.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: ingress, namespace: istiodemo-gw, labels: {solomog.io/bundle: istio-graph-demo}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingress
+  namespace: istiodemo-gw
+  labels: {istio: istiodemo-ingress, solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {istio: istiodemo-ingress}}
+  template:
+    metadata:
+      labels: {istio: istiodemo-ingress, sidecar.istio.io/inject: "true", solomog.io/bundle: istio-graph-demo}
+      annotations: {inject.istio.io/templates: gateway}
+    spec:
+      serviceAccountName: ingress
+      containers:
+        - name: istio-proxy
+          image: auto
+          resources: {requests: {cpu: 10m, memory: 64Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingress
+  namespace: istiodemo-gw
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {istio: istiodemo-ingress}
+  ports: [{name: http, port: 80, targetPort: 8080}]
+---
+# The selector matches pods in every namespace, so its label is one that only this bundle uses.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: istiodemo-gw
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {istio: istiodemo-ingress}
+  servers:
+    - port: {number: 8080, name: http, protocol: HTTP}
+      hosts: ["./shop.istiodemo.test"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: shop
+  namespace: istiodemo-gw
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  exportTo: ["."]
+  gateways: [public]
+  hosts: [shop.istiodemo.test]
+  http:
+    - name: catalog
+      match: [{uri: {prefix: /catalog/}}]
+      rewrite: {uri: /}
+      route:
+        - destination: {host: catalog.istiodemo-shop.svc.cluster.local, subset: v1}
+          weight: 80
+        - destination: {host: catalog.istiodemo-shop.svc.cluster.local, subset: v2}
+          weight: 20
+    - name: web
+      route:
+        - destination: {host: web.istiodemo-shop.svc.cluster.local}

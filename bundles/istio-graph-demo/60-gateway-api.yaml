@@ -1,0 +1,26 @@
+# istiod creates the Deployment and Service for this one. ClusterIP, so it takes no load balancer address.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: api
+  namespace: istiodemo-gw
+  labels: {solomog.io/bundle: istio-graph-demo}
+  annotations: {networking.istio.io/service-type: ClusterIP}
+spec:
+  gatewayClassName: istio
+  infrastructure: {labels: {solomog.io/bundle: istio-graph-demo}}
+  listeners:
+    - {name: http, port: 80, protocol: HTTP, hostname: api.istiodemo.test, allowedRoutes: {namespaces: {from: Selector, selector: {matchLabels: {solomog.io/bundle: istio-graph-demo}}}}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: catalog
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  parentRefs: [{name: api, namespace: istiodemo-gw}]
+  hostnames: [api.istiodemo.test]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /hostname}}]
+      backendRefs: [{name: catalog, port: 80}]
