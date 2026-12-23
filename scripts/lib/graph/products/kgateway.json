@@ -1,0 +1,50 @@
+{
+  "id": "kgateway",
+  "label": "kgateway",
+  "order": 30,
+  "controller": "kgateway",
+  "detect": [
+    "enterprisekgatewaytrafficpolicies.enterprisekgateway.solo.io",
+    "enterprisekgatewaydestinationselectors.enterprisekgateway.solo.io",
+    "trafficpolicies.gateway.kgateway.dev",
+    "listenerpolicies.gateway.kgateway.dev",
+    "httplistenerpolicies.gateway.kgateway.dev",
+    "backendconfigpolicies.gateway.kgateway.dev",
+    "gatewayextensions.gateway.kgateway.dev",
+    "directresponses.gateway.kgateway.dev",
+    "backends.gateway.kgateway.dev"
+  ],
+  "resources": [
+    {"name": "enterprisekgatewaytrafficpolicies.enterprisekgateway.solo.io", "kind": "EnterpriseKgatewayTrafficPolicy"},
+    {"name": "enterprisekgatewayparameters.enterprisekgateway.solo.io", "kind": "EnterpriseKgatewayParameters"},
+    {"name": "enterprisekgatewaydestinationselectors.enterprisekgateway.solo.io", "kind": "EnterpriseKgatewayDestinationSelector"},
+    {"name": "trafficpolicies.gateway.kgateway.dev", "kind": "TrafficPolicy"},
+    {"name": "listenerpolicies.gateway.kgateway.dev", "kind": "ListenerPolicy"},
+    {"name": "httplistenerpolicies.gateway.kgateway.dev", "kind": "HTTPListenerPolicy"},
+    {"name": "backendconfigpolicies.gateway.kgateway.dev", "kind": "BackendConfigPolicy"},
+    {"name": "gatewayextensions.gateway.kgateway.dev", "kind": "GatewayExtension"},
+    {"name": "directresponses.gateway.kgateway.dev", "kind": "DirectResponse"},
+    {"name": "gatewayparameters.gateway.kgateway.dev", "kind": "GatewayParameters"},
+    {"name": "backends.gateway.kgateway.dev", "kind": "Backend"},
+    {"name": "authconfigs.extauth.solo.io", "kind": "AuthConfig"},
+    {"name": "ratelimitconfigs.ratelimit.solo.io", "kind": "RateLimitConfig"},
+    {"name": "wafpolicies.waf.solo.io", "kind": "WAFPolicy"}
+  ],
+  "kinds": {
+    "TCPRoute": {"color": "#5fe3a1", "shape": "ellipse", "w": 26, "h": 26},
+    "TLSRoute": {"color": "#5fe3a1", "shape": "ellipse", "w": 26, "h": 26},
+    "EnterpriseKgatewayTrafficPolicy": {"color": "#f78c6c", "shape": "hexagon", "w": 28, "h": 26},
+    "TrafficPolicy": {"color": "#f78c6c", "shape": "hexagon", "w": 28, "h": 26},
+    "ListenerPolicy": {"color": "#f48fb1", "shape": "hexagon", "w": 28, "h": 26},
+    "HTTPListenerPolicy": {"color": "#f48fb1", "shape": "hexagon", "w": 28, "h": 26},
+    "BackendConfigPolicy": {"color": "#e6c07b", "shape": "hexagon", "w": 28, "h": 26},
+    "BackendTLSPolicy": {"color": "#a5d6a7", "shape": "hexagon", "w": 28, "h": 26},
+    "GatewayExtension": {"color": "#b39ddb", "shape": "round-pentagon", "w": 30, "h": 30},
+    "DirectResponse": {"color": "#4fc3f7", "shape": "cut-rectangle", "w": 30, "h": 24},
+    "EnterpriseKgatewayDestinationSelector": {"color": "#ffcb6b", "shape": "rhomboid", "w": 32, "h": 22},
+    "EnterpriseKgatewayParameters": {"color": "#90a4ae", "shape": "round-rectangle", "w": 26, "h": 26},
+    "GatewayParameters": {"color": "#90a4ae", "shape": "round-rectangle", "w": 26, "h": 26},
+    "ReferenceGrant": {"color": "#8d99ae", "shape": "rhomboid", "w": 28, "h": 18}
+  },
+  "unusedNote": "no kgateway Gateway reaches it (applied, but not attached to anything in use)"
+}

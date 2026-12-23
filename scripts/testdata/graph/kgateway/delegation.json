@@ -1,0 +1,3192 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "client",
+        "namespace": "dlg-client"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "client"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "dlg",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "dlg",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+          "gateway.networking.k8s.io/gateway-name": "dlg",
+          "kgateway": "kube-gateway"
+        },
+        "name": "dlg",
+        "namespace": "dlg-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "controller": true,
+            "kind": "Gateway",
+            "name": "dlg"
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "dlg",
+            "app.kubernetes.io/name": "dlg",
+            "gateway.networking.k8s.io/gateway-name": "dlg"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/component": "proxy",
+              "app.kubernetes.io/instance": "dlg",
+              "app.kubernetes.io/name": "dlg",
+              "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+              "gateway.networking.k8s.io/gateway-name": "dlg",
+              "kgateway": "kube-gateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "kgateway-proxy",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/envoy-wrapper:2.3.13"
+              },
+              {
+                "name": "sds",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/sds:2.3.13"
+              },
+              {
+                "name": "istio-proxy",
+                "image": "docker.io/istio/proxyv2:1.28.10"
+              }
+            ],
+            "serviceAccountName": "dlg"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "backend",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "backend"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backend"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 3,
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/managed-by": "Helm",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "app.kubernetes.io/version": "2.3.13",
+          "helm.sh/chart": "enterprise-kgateway-2.3.13",
+          "kgateway": "kgateway"
+        },
+        "name": "enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "kgateway",
+            "app.kubernetes.io/name": "enterprise-kgateway",
+            "kgateway": "kgateway"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/component": "controller",
+              "app.kubernetes.io/instance": "kgateway",
+              "app.kubernetes.io/name": "enterprise-kgateway",
+              "kgateway": "kgateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "controller",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/enterprise-kgateway-controller:2.3.13",
+                "resources": {
+                  "requests": {
+                    "cpu": "50m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "enterprise-kgateway"
+          }
+        }
+      },
+      "status": {
+        "replicas": 2,
+        "readyReplicas": 2
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generation": 1,
+        "labels": {
+          "app": "ext-auth-service",
+          "app.kubernetes.io/component": "ext-auth-service",
+          "app.kubernetes.io/instance": "ext-auth-service-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "ext-auth-service",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-ext-auth",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "ext-auth-service-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "ext-auth-service",
+            "app.kubernetes.io/instance": "ext-auth-service-enterprise-kgateway"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "ext-auth-service",
+              "app.kubernetes.io/component": "ext-auth-service",
+              "app.kubernetes.io/instance": "ext-auth-service-enterprise-kgateway",
+              "app.kubernetes.io/managed-by": "enterprise-kgateway",
+              "app.kubernetes.io/name": "ext-auth-service",
+              "app.kubernetes.io/version": "2.3.13",
+              "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "ext-auth-service",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/ext-auth-service:2.3.13",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "ext-auth-service-enterprise-kgateway"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generation": 1,
+        "labels": {
+          "app": "ext-cache",
+          "app.kubernetes.io/component": "ext-cache",
+          "app.kubernetes.io/instance": "ext-cache-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "ext-cache",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-ext-cache",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "ext-cache-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "ext-cache",
+            "app.kubernetes.io/instance": "ext-cache-enterprise-kgateway",
+            "ext-cache": "redis"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "ext-cache",
+              "app.kubernetes.io/component": "ext-cache",
+              "app.kubernetes.io/instance": "ext-cache-enterprise-kgateway",
+              "app.kubernetes.io/managed-by": "enterprise-kgateway",
+              "app.kubernetes.io/name": "ext-cache",
+              "app.kubernetes.io/version": "2.3.13",
+              "ext-cache": "redis",
+              "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "redis",
+                "image": "docker.io/redis:8.6.7-alpine",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "ext-cache-kgateway-system-enterprise-kgateway"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generation": 1,
+        "labels": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/component": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "rate-limiter",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-rate-limiter",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "rate-limiter-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "rate-limiter",
+            "app.kubernetes.io/instance": "rate-limiter-enterprise-kgateway",
+            "rate-limiter": "rate-limiter"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "rate-limiter",
+              "app.kubernetes.io/component": "rate-limiter",
+              "app.kubernetes.io/instance": "rate-limiter-enterprise-kgateway",
+              "app.kubernetes.io/managed-by": "enterprise-kgateway",
+              "app.kubernetes.io/name": "rate-limiter",
+              "app.kubernetes.io/version": "2.3.13",
+              "gateway.solo.io/gatewayclass": "enterprise-kgateway",
+              "rate-limiter": "rate-limiter"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "rate-limiter",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/rate-limiter:2.3.13",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "rate-limiter-kgateway-system-enterprise-kgateway"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "waf-server",
+          "app.kubernetes.io/instance": "waf-server-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "waf-server",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-waf",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "waf-server-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "waf-server-enterprise-kgateway",
+            "app.kubernetes.io/name": "waf-server"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/component": "waf-server",
+              "app.kubernetes.io/instance": "waf-server-enterprise-kgateway",
+              "app.kubernetes.io/managed-by": "enterprise-kgateway",
+              "app.kubernetes.io/name": "waf-server",
+              "app.kubernetes.io/version": "2.3.13",
+              "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "waf-server",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/waf-server:2.3.13",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "waf-server-enterprise-kgateway"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "backend",
+        "namespace": "sbs-backend"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "backend"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backend"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "httpbin",
+                "image": "mccutchen/go-httpbin:v2.15.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "32Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "client",
+        "namespace": "sbs-client"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "client"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "sbs",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "sbs",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+          "gateway.networking.k8s.io/gateway-name": "sbs",
+          "kgateway": "kube-gateway"
+        },
+        "name": "sbs",
+        "namespace": "sbs-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "controller": true,
+            "kind": "Gateway",
+            "name": "sbs"
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "sbs",
+            "app.kubernetes.io/name": "sbs",
+            "gateway.networking.k8s.io/gateway-name": "sbs"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/component": "proxy",
+              "app.kubernetes.io/instance": "sbs",
+              "app.kubernetes.io/name": "sbs",
+              "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+              "gateway.networking.k8s.io/gateway-name": "sbs",
+              "kgateway": "kube-gateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "kgateway-proxy",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/envoy-wrapper:2.3.13"
+              },
+              {
+                "name": "sds",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/sds:2.3.13"
+              },
+              {
+                "name": "istio-proxy",
+                "image": "docker.io/istio/proxyv2:1.28.10"
+              }
+            ],
+            "serviceAccountName": "sbs"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "enterprisekgateway.solo.io/v1alpha1",
+      "kind": "EnterpriseKgatewayTrafficPolicy",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "parent-timeout",
+        "namespace": "dlg-gw"
+      },
+      "spec": {
+        "targetRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": "tenant-a",
+            "sectionName": "app"
+          },
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": "tenant-b",
+            "sectionName": "app"
+          }
+        ],
+        "timeouts": {
+          "request": "7s"
+        }
+      },
+      "status": {
+        "ancestors": [
+          {
+            "ancestorRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "dlg",
+              "namespace": "dlg-gw"
+            },
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:15Z",
+                "message": "Policy accepted",
+                "observedGeneration": 2,
+                "reason": "Valid",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Overridden due to conflict with higher priority policy in target(s)",
+                "observedGeneration": 2,
+                "reason": "Overridden",
+                "status": "False",
+                "type": "Attached"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "enterprisekgateway.solo.io/v1alpha1",
+      "kind": "EnterpriseKgatewayTrafficPolicy",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-b-timeout",
+        "namespace": "dlg-tenant-b"
+      },
+      "spec": {
+        "targetRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": "tenant-b"
+          }
+        ],
+        "timeouts": {
+          "request": "3s"
+        }
+      },
+      "status": {
+        "ancestors": [
+          {
+            "ancestorRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "dlg",
+              "namespace": "dlg-gw"
+            },
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:15Z",
+                "message": "Policy accepted",
+                "observedGeneration": 1,
+                "reason": "Valid",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Attached to all targets",
+                "observedGeneration": 1,
+                "reason": "Attached",
+                "status": "True",
+                "type": "Attached"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "Gateway",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "dlg",
+        "namespace": "dlg-gw"
+      },
+      "spec": {
+        "gatewayClassName": "enterprise-kgateway",
+        "listeners": [
+          {
+            "allowedRoutes": {
+              "namespaces": {
+                "from": "Same"
+              }
+            },
+            "name": "http",
+            "port": 8080,
+            "protocol": "HTTP"
+          }
+        ]
+      },
+      "status": {
+        "addresses": [
+          {
+            "type": "IPAddress",
+            "value": "172.19.255.252"
+          }
+        ],
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T14:10:15Z",
+            "message": "Successfully accepted Gateway",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-12-23T14:10:15Z",
+            "message": "Successfully programmed Gateway",
+            "observedGeneration": 1,
+            "reason": "Programmed",
+            "status": "True",
+            "type": "Programmed"
+          },
+          {
+            "lastTransitionTime": "2026-12-23T14:10:15Z",
+            "message": "Successfully resolved all Gateway references",
+            "observedGeneration": 1,
+            "reason": "ResolvedRefs",
+            "status": "True",
+            "type": "ResolvedRefs"
+          }
+        ],
+        "listeners": [
+          {
+            "attachedRoutes": 2,
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:15Z",
+                "message": "Successfully accepted Listener",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:15Z",
+                "message": "Successfully verified that Listener has no conflicts",
+                "observedGeneration": 1,
+                "reason": "NoConflicts",
+                "status": "False",
+                "type": "Conflicted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:15Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:15Z",
+                "message": "Successfully programmed Listener",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "Programmed"
+              }
+            ],
+            "name": "http",
+            "supportedKinds": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute"
+              },
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "GRPCRoute"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "Gateway",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "sbs",
+        "namespace": "sbs-gw"
+      },
+      "spec": {
+        "gatewayClassName": "enterprise-kgateway",
+        "listeners": [
+          {
+            "allowedRoutes": {
+              "namespaces": {
+                "from": "Same"
+              }
+            },
+            "name": "http",
+            "port": 8080,
+            "protocol": "HTTP"
+          }
+        ]
+      },
+      "status": {
+        "addresses": [
+          {
+            "type": "IPAddress",
+            "value": "172.19.255.254"
+          }
+        ],
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:27:06Z",
+            "message": "Successfully accepted Gateway",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-12-23T05:27:06Z",
+            "message": "Successfully programmed Gateway",
+            "observedGeneration": 1,
+            "reason": "Programmed",
+            "status": "True",
+            "type": "Programmed"
+          },
+          {
+            "lastTransitionTime": "2026-12-23T05:27:06Z",
+            "message": "Successfully resolved all Gateway references",
+            "observedGeneration": 1,
+            "reason": "ResolvedRefs",
+            "status": "True",
+            "type": "ResolvedRefs"
+          }
+        ],
+        "listeners": [
+          {
+            "attachedRoutes": 2,
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully accepted Listener",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully verified that Listener has no conflicts",
+                "observedGeneration": 1,
+                "reason": "NoConflicts",
+                "status": "False",
+                "type": "Conflicted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully programmed Listener",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "Programmed"
+              }
+            ],
+            "name": "http",
+            "supportedKinds": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute"
+              },
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "GRPCRoute"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "enterprise-kgateway"
+      },
+      "spec": {
+        "controllerName": "solo.io/enterprise-kgateway",
+        "description": "Standard class for managing Gateway API ingress traffic.",
+        "parametersRef": {
+          "group": "gateway.kgateway.dev",
+          "kind": "GatewayParameters",
+          "name": "istio-mesh",
+          "namespace": "kgateway-system"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:24:15Z",
+            "message": "GatewayClass accepted by kgateway controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "supportedFeatures": [
+          {
+            "name": "BackendTLSPolicy"
+          },
+          {
+            "name": "BackendTLSPolicySANValidation"
+          },
+          {
+            "name": "GRPCRoute"
+          },
+          {
+            "name": "GRPCRouteNamedRouteRule"
+          },
+          {
+            "name": "Gateway"
+          },
+          {
+            "name": "GatewayAddressEmpty"
+          },
+          {
+            "name": "GatewayBackendClientCertificate"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidation"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidationInsecureFallback"
+          },
+          {
+            "name": "GatewayHTTPListenerIsolation"
+          },
+          {
+            "name": "GatewayInfrastructurePropagation"
+          },
+          {
+            "name": "GatewayPort8080"
+          },
+          {
+            "name": "GatewayStaticAddresses"
+          },
+          {
+            "name": "HTTPRoute"
+          },
+          {
+            "name": "HTTPRoute303RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute307RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute308RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolH2C"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolWebSocket"
+          },
+          {
+            "name": "HTTPRouteBackendRequestHeaderModification"
+          },
+          {
+            "name": "HTTPRouteBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteCORS"
+          },
+          {
+            "name": "HTTPRouteDestinationPortMatching"
+          },
+          {
+            "name": "HTTPRouteHostRewrite"
+          },
+          {
+            "name": "HTTPRouteMethodMatching"
+          },
+          {
+            "name": "HTTPRouteNamedRouteRule"
+          },
+          {
+            "name": "HTTPRouteParentRefPort"
+          },
+          {
+            "name": "HTTPRoutePathRedirect"
+          },
+          {
+            "name": "HTTPRoutePathRewrite"
+          },
+          {
+            "name": "HTTPRoutePortRedirect"
+          },
+          {
+            "name": "HTTPRouteQueryParamMatching"
+          },
+          {
+            "name": "HTTPRouteRequestMirror"
+          },
+          {
+            "name": "HTTPRouteRequestMultipleMirrors"
+          },
+          {
+            "name": "HTTPRouteRequestPercentageMirror"
+          },
+          {
+            "name": "HTTPRouteRequestTimeout"
+          },
+          {
+            "name": "HTTPRouteResponseHeaderModification"
+          },
+          {
+            "name": "HTTPRouteRetry"
+          },
+          {
+            "name": "HTTPRouteRetryBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteRetryConnectionError"
+          },
+          {
+            "name": "HTTPRouteSchemeRedirect"
+          },
+          {
+            "name": "ListenerSet"
+          },
+          {
+            "name": "ReferenceGrant"
+          },
+          {
+            "name": "TCPRoute"
+          },
+          {
+            "name": "TLSRoute"
+          },
+          {
+            "name": "TLSRouteModeMixed"
+          },
+          {
+            "name": "TLSRouteModeTerminate"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "gateway-api-upgrade-v06"
+        },
+        "name": "gwup-legacy"
+      },
+      "spec": {
+        "controllerName": "example.test/route-converter"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "1970-01-01T00:00:00Z",
+            "message": "Waiting for controller",
+            "reason": "Pending",
+            "status": "Unknown",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "istio"
+      },
+      "spec": {
+        "controllerName": "istio.io/gateway-controller",
+        "description": "The default Istio GatewayClass"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:22:26Z",
+            "message": "Handled by Istio controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "istio-remote"
+      },
+      "spec": {
+        "controllerName": "istio.io/unmanaged-gateway",
+        "description": "Remote to this cluster. Does not deploy or affect configuration."
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:22:26Z",
+            "message": "Handled by Istio controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "annotations": {
+          "ambient.istio.io/waypoint-inbound-binding": "PROXY/15088"
+        },
+        "generation": 1,
+        "name": "kgateway-waypoint"
+      },
+      "spec": {
+        "controllerName": "solo.io/enterprise-kgateway",
+        "description": "Specialized class for Istio ambient mesh waypoint proxies."
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-23T05:24:15Z",
+            "message": "GatewayClass accepted by kgateway controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "supportedFeatures": [
+          {
+            "name": "BackendTLSPolicy"
+          },
+          {
+            "name": "BackendTLSPolicySANValidation"
+          },
+          {
+            "name": "GRPCRoute"
+          },
+          {
+            "name": "GRPCRouteNamedRouteRule"
+          },
+          {
+            "name": "Gateway"
+          },
+          {
+            "name": "GatewayAddressEmpty"
+          },
+          {
+            "name": "GatewayBackendClientCertificate"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidation"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidationInsecureFallback"
+          },
+          {
+            "name": "GatewayHTTPListenerIsolation"
+          },
+          {
+            "name": "GatewayInfrastructurePropagation"
+          },
+          {
+            "name": "GatewayPort8080"
+          },
+          {
+            "name": "GatewayStaticAddresses"
+          },
+          {
+            "name": "HTTPRoute"
+          },
+          {
+            "name": "HTTPRoute303RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute307RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute308RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolH2C"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolWebSocket"
+          },
+          {
+            "name": "HTTPRouteBackendRequestHeaderModification"
+          },
+          {
+            "name": "HTTPRouteBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteCORS"
+          },
+          {
+            "name": "HTTPRouteDestinationPortMatching"
+          },
+          {
+            "name": "HTTPRouteHostRewrite"
+          },
+          {
+            "name": "HTTPRouteMethodMatching"
+          },
+          {
+            "name": "HTTPRouteNamedRouteRule"
+          },
+          {
+            "name": "HTTPRouteParentRefPort"
+          },
+          {
+            "name": "HTTPRoutePathRedirect"
+          },
+          {
+            "name": "HTTPRoutePathRewrite"
+          },
+          {
+            "name": "HTTPRoutePortRedirect"
+          },
+          {
+            "name": "HTTPRouteQueryParamMatching"
+          },
+          {
+            "name": "HTTPRouteRequestMirror"
+          },
+          {
+            "name": "HTTPRouteRequestMultipleMirrors"
+          },
+          {
+            "name": "HTTPRouteRequestPercentageMirror"
+          },
+          {
+            "name": "HTTPRouteRequestTimeout"
+          },
+          {
+            "name": "HTTPRouteResponseHeaderModification"
+          },
+          {
+            "name": "HTTPRouteRetry"
+          },
+          {
+            "name": "HTTPRouteRetryBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteRetryConnectionError"
+          },
+          {
+            "name": "HTTPRouteSchemeRedirect"
+          },
+          {
+            "name": "ListenerSet"
+          },
+          {
+            "name": "ReferenceGrant"
+          },
+          {
+            "name": "TCPRoute"
+          },
+          {
+            "name": "TLSRoute"
+          },
+          {
+            "name": "TLSRouteModeMixed"
+          },
+          {
+            "name": "TLSRouteModeTerminate"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.kgateway.dev/v1alpha1",
+      "kind": "GatewayParameters",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/managed-by": "solomog"
+        },
+        "name": "istio-mesh",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "kube": {
+          "istio": {
+            "istioProxyContainer": {
+              "image": {
+                "registry": "docker.io/istio",
+                "repository": "proxyv2",
+                "tag": "1.28.10"
+              },
+              "istioDiscoveryAddress": "istiod.istio-system.svc:15012",
+              "istioMetaClusterId": "geopa",
+              "istioMetaMeshId": "mesh1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-a",
+        "namespace": "dlg-gw"
+      },
+      "spec": {
+        "hostnames": [
+          "tenant-a.dlg.test"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "dlg"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "delegation.kgateway.dev",
+                "kind": "label",
+                "name": "tenant-a",
+                "namespace": "all",
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/anything/app"
+                }
+              }
+            ],
+            "name": "app"
+          },
+          {
+            "backendRefs": [
+              {
+                "group": "delegation.kgateway.dev",
+                "kind": "label",
+                "name": "inf-global",
+                "namespace": "all",
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/anything/shared"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 2,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 2,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 2,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "dlg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-b",
+        "namespace": "dlg-gw"
+      },
+      "spec": {
+        "hostnames": [
+          "tenant-b.dlg.test"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "dlg"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "delegation.kgateway.dev",
+                "kind": "label",
+                "name": "tenant-b",
+                "namespace": "all",
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/anything/app"
+                }
+              }
+            ],
+            "name": "app"
+          },
+          {
+            "backendRefs": [
+              {
+                "group": "delegation.kgateway.dev",
+                "kind": "label",
+                "name": "inf-global",
+                "namespace": "all",
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/anything/shared"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 2,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 2,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 2,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "dlg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "delegation.kgateway.dev/label": "inf-global",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "inf-global",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "backend",
+                "port": 80,
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "set": [
+                    {
+                      "name": "X-Dlg-Route",
+                      "value": "inf-global"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/anything/shared/info"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "HTTPRoute",
+              "name": "tenant-a",
+              "namespace": "dlg-gw"
+            }
+          },
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "HTTPRoute",
+              "name": "tenant-b",
+              "namespace": "dlg-gw"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "delegation.kgateway.dev/label": "tenant-a",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-a",
+        "namespace": "dlg-tenant-a"
+      },
+      "spec": {
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "backend",
+                "namespace": "dlg-shared",
+                "port": 80,
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "set": [
+                    {
+                      "name": "X-Dlg-Route",
+                      "value": "tenant-a"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/anything/app/v1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:19Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "HTTPRoute",
+              "name": "tenant-a",
+              "namespace": "dlg-gw"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "delegation.kgateway.dev/label": "tenant-b",
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenant-b",
+        "namespace": "dlg-tenant-b"
+      },
+      "spec": {
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "backend",
+                "namespace": "dlg-shared",
+                "port": 80,
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "set": [
+                    {
+                      "name": "X-Dlg-Route",
+                      "value": "tenant-b"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/anything/app/v1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T14:10:17Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "HTTPRoute",
+              "name": "tenant-b",
+              "namespace": "dlg-gw"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "sbs.solomog.io/tenant": "tenant-b",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "tenant-b",
+        "namespace": "sbs-gw"
+      },
+      "spec": {
+        "hostnames": [
+          "tenant-b.sbs.test"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "sbs"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "backend",
+                "namespace": "sbs-backend",
+                "port": 80,
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "add": [
+                    {
+                      "name": "X-Sbs-Gateway",
+                      "value": "kgateway"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "sbs"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "sbs.solomog.io/tenant": "tenant-c",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "tenant-c",
+        "namespace": "sbs-gw"
+      },
+      "spec": {
+        "hostnames": [
+          "tenant-c.sbs.test"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "sbs"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "backend",
+                "namespace": "sbs-backend",
+                "port": 80,
+                "weight": 1
+              }
+            ],
+            "filters": [
+              {
+                "requestHeaderModifier": {
+                  "add": [
+                    {
+                      "name": "X-Sbs-Gateway",
+                      "value": "kgateway"
+                    }
+                  ]
+                },
+                "type": "RequestHeaderModifier"
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-23T05:27:06Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "sbs"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "client-9574557dc-",
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "pod-template-hash": "9574557dc"
+        },
+        "name": "client-9574557dc-t7p2b",
+        "namespace": "dlg-client",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "client-9574557dc"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "dlg-5dd8bcd8c7-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "dlg",
+          "app.kubernetes.io/name": "dlg",
+          "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+          "gateway.networking.k8s.io/gateway-name": "dlg",
+          "kgateway": "kube-gateway",
+          "pod-template-hash": "5dd8bcd8c7"
+        },
+        "name": "dlg-5dd8bcd8c7-7t248",
+        "namespace": "dlg-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "dlg-5dd8bcd8c7"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "kgateway-proxy",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/envoy-wrapper:2.3.13"
+          },
+          {
+            "name": "sds",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/sds:2.3.13"
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "dlg"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "backend-8674fcf96f-",
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "pod-template-hash": "8674fcf96f"
+        },
+        "name": "backend-8674fcf96f-246b9",
+        "namespace": "dlg-shared",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "backend-8674fcf96f"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "enterprise-kgateway-68cfccf9d8-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "kgateway": "kgateway",
+          "pod-template-hash": "68cfccf9d8"
+        },
+        "name": "enterprise-kgateway-68cfccf9d8-nkr5n",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "enterprise-kgateway-68cfccf9d8"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "controller",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/enterprise-kgateway-controller:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "enterprise-kgateway-68cfccf9d8-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "kgateway": "kgateway",
+          "pod-template-hash": "68cfccf9d8"
+        },
+        "name": "enterprise-kgateway-68cfccf9d8-rmmgz",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "enterprise-kgateway-68cfccf9d8"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "controller",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/enterprise-kgateway-controller:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generateName": "ext-auth-service-enterprise-kgateway-759f788c46-",
+        "generation": 1,
+        "labels": {
+          "app": "ext-auth-service",
+          "app.kubernetes.io/component": "ext-auth-service",
+          "app.kubernetes.io/instance": "ext-auth-service-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "ext-auth-service",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway",
+          "pod-template-hash": "759f788c46"
+        },
+        "name": "ext-auth-service-enterprise-kgateway-759f788c46-qjvp2",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "ext-auth-service-enterprise-kgateway-759f788c46"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "ext-auth-service",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/ext-auth-service:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "ext-auth-service-enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generateName": "ext-cache-enterprise-kgateway-756ff7db9f-",
+        "generation": 1,
+        "labels": {
+          "app": "ext-cache",
+          "app.kubernetes.io/component": "ext-cache",
+          "app.kubernetes.io/instance": "ext-cache-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "ext-cache",
+          "app.kubernetes.io/version": "2.3.13",
+          "ext-cache": "redis",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway",
+          "pod-template-hash": "756ff7db9f"
+        },
+        "name": "ext-cache-enterprise-kgateway-756ff7db9f-6br9z",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "ext-cache-enterprise-kgateway-756ff7db9f"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "redis",
+            "image": "docker.io/redis:8.6.7-alpine",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "ext-cache-kgateway-system-enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generateName": "rate-limiter-enterprise-kgateway-74b9898876-",
+        "generation": 1,
+        "labels": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/component": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "rate-limiter",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway",
+          "pod-template-hash": "74b9898876",
+          "rate-limiter": "rate-limiter"
+        },
+        "name": "rate-limiter-enterprise-kgateway-74b9898876-jt9s7",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "rate-limiter-enterprise-kgateway-74b9898876"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "rate-limiter",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/rate-limiter:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "rate-limiter-kgateway-system-enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "generateName": "waf-server-enterprise-kgateway-6d56f79f48-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "waf-server",
+          "app.kubernetes.io/instance": "waf-server-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "waf-server",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway",
+          "pod-template-hash": "6d56f79f48"
+        },
+        "name": "waf-server-enterprise-kgateway-6d56f79f48-tbnqj",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "waf-server-enterprise-kgateway-6d56f79f48"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "waf-server",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/waf-server:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "waf-server-enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "istio.io/rev": "default"
+        },
+        "generateName": "backend-8674fcf96f-",
+        "generation": 1,
+        "labels": {
+          "app": "backend",
+          "pod-template-hash": "8674fcf96f",
+          "security.istio.io/tlsMode": "istio",
+          "service.istio.io/canonical-name": "backend",
+          "service.istio.io/canonical-revision": "latest",
+          "topology.istio.io/network": "geopa"
+        },
+        "name": "backend-8674fcf96f-p9tmc",
+        "namespace": "sbs-backend",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "backend-8674fcf96f"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "httpbin",
+            "image": "mccutchen/go-httpbin:v2.15.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "32Mi"
+              }
+            }
+          }
+        ],
+        "initContainers": [
+          {
+            "name": "istio-init",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "limits": {
+                "cpu": "2",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10",
+            "resources": {
+              "limits": {
+                "cpu": "2",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            },
+            "restartPolicy": "Always"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "client-9574557dc-",
+        "generation": 1,
+        "labels": {
+          "app": "client",
+          "pod-template-hash": "9574557dc"
+        },
+        "name": "client-9574557dc-fcfrb",
+        "namespace": "sbs-client",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "client-9574557dc"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "sbs-85b596b455-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "sbs",
+          "app.kubernetes.io/name": "sbs",
+          "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+          "gateway.networking.k8s.io/gateway-name": "sbs",
+          "kgateway": "kube-gateway",
+          "pod-template-hash": "85b596b455"
+        },
+        "name": "sbs-85b596b455-l4zq5",
+        "namespace": "sbs-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "sbs-85b596b455"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "kgateway-proxy",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/envoy-wrapper:2.3.13"
+          },
+          {
+            "name": "sds",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/sds:2.3.13"
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10"
+          }
+        ],
+        "nodeName": "geopa",
+        "serviceAccountName": "sbs"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "ReferenceGrant",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "dlg-gw",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "from": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "namespace": "dlg-gw"
+          }
+        ],
+        "to": [
+          {
+            "group": "",
+            "kind": "Service",
+            "name": "backend"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "ReferenceGrant",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "tenants",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "from": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "namespace": "dlg-tenant-a"
+          },
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "namespace": "dlg-tenant-b"
+          }
+        ],
+        "to": [
+          {
+            "group": "",
+            "kind": "Service",
+            "name": "backend"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "ReferenceGrant",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "from-sbs-gw",
+        "namespace": "sbs-backend"
+      },
+      "spec": {
+        "from": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "namespace": "sbs-gw"
+          }
+        ],
+        "to": [
+          {
+            "group": "",
+            "kind": "Service",
+            "name": "backend"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "finalizers": [
+          "service.kubernetes.io/load-balancer-cleanup"
+        ],
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "dlg",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "dlg",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+          "gateway.networking.k8s.io/gateway-name": "dlg",
+          "kgateway": "kube-gateway"
+        },
+        "name": "dlg",
+        "namespace": "dlg-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "controller": true,
+            "kind": "Gateway",
+            "name": "dlg"
+          }
+        ]
+      },
+      "spec": {
+        "type": "LoadBalancer",
+        "ports": [
+          {
+            "name": "listener-8080",
+            "nodePort": 32303,
+            "port": 8080,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "dlg",
+          "app.kubernetes.io/name": "dlg",
+          "gateway.networking.k8s.io/gateway-name": "dlg"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "gloo-edge-kgateway-delegation"
+        },
+        "name": "backend",
+        "namespace": "dlg-shared"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app": "backend"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/managed-by": "Helm",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "app.kubernetes.io/version": "2.3.13",
+          "helm.sh/chart": "enterprise-kgateway-2.3.13",
+          "kgateway": "kgateway"
+        },
+        "name": "enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc-xds",
+            "port": 9977,
+            "protocol": "TCP",
+            "targetPort": 9977
+          },
+          {
+            "name": "health",
+            "port": 9093,
+            "protocol": "TCP",
+            "targetPort": 9093
+          },
+          {
+            "name": "metrics",
+            "port": 9092,
+            "protocol": "TCP",
+            "targetPort": 9092
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "kgateway": "kgateway"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "labels": {
+          "app": "ext-auth-service",
+          "app.kubernetes.io/component": "ext-auth-service",
+          "app.kubernetes.io/instance": "ext-auth-service-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "ext-auth-service",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-ext-auth",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "ext-auth-service-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc",
+            "port": 8083,
+            "protocol": "TCP",
+            "targetPort": 8083
+          },
+          {
+            "name": "debug",
+            "port": 9091,
+            "protocol": "TCP",
+            "targetPort": 9091
+          },
+          {
+            "name": "health",
+            "port": 8082,
+            "protocol": "TCP",
+            "targetPort": 8082
+          }
+        ],
+        "selector": {
+          "app": "ext-auth-service",
+          "app.kubernetes.io/instance": "ext-auth-service-enterprise-kgateway"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "labels": {
+          "app": "ext-cache",
+          "app.kubernetes.io/component": "ext-cache",
+          "app.kubernetes.io/instance": "ext-cache-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "ext-cache",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-ext-cache",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "ext-cache-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "redis",
+            "port": 6379,
+            "protocol": "TCP",
+            "targetPort": 6379
+          }
+        ],
+        "selector": {
+          "app": "ext-cache",
+          "app.kubernetes.io/instance": "ext-cache-enterprise-kgateway",
+          "ext-cache": "redis"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "labels": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/component": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "rate-limiter",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-rate-limiter",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "rate-limiter-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc",
+            "port": 8083,
+            "protocol": "TCP",
+            "targetPort": 8083
+          },
+          {
+            "name": "ready",
+            "port": 8084,
+            "protocol": "TCP",
+            "targetPort": 8084
+          },
+          {
+            "name": "debug",
+            "port": 9091,
+            "protocol": "TCP",
+            "targetPort": 9091
+          }
+        ],
+        "selector": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-enterprise-kgateway",
+          "rate-limiter": "rate-limiter"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "enterprise-kgateway"
+        },
+        "labels": {
+          "app.kubernetes.io/component": "waf-server",
+          "app.kubernetes.io/instance": "waf-server-enterprise-kgateway",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "waf-server",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-waf",
+          "gateway.solo.io/gatewayclass": "enterprise-kgateway"
+        },
+        "name": "waf-server-enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc",
+            "port": 8084,
+            "protocol": "TCP",
+            "targetPort": 8084
+          },
+          {
+            "name": "metrics",
+            "port": 9091,
+            "protocol": "TCP",
+            "targetPort": 9091
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "waf-server-enterprise-kgateway",
+          "app.kubernetes.io/name": "waf-server"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app": "backend",
+          "solomog.io/bundle": "gloo-edge-kgateway-side-by-side"
+        },
+        "name": "backend",
+        "namespace": "sbs-backend"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app": "backend"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "finalizers": [
+          "service.kubernetes.io/load-balancer-cleanup"
+        ],
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "sbs",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "sbs",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.networking.k8s.io/gateway-class-name": "enterprise-kgateway",
+          "gateway.networking.k8s.io/gateway-name": "sbs",
+          "kgateway": "kube-gateway"
+        },
+        "name": "sbs",
+        "namespace": "sbs-gw",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "controller": true,
+            "kind": "Gateway",
+            "name": "sbs"
+          }
+        ]
+      },
+      "spec": {
+        "type": "LoadBalancer",
+        "ports": [
+          {
+            "name": "listener-8080",
+            "nodePort": 30440,
+            "port": 8080,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "sbs",
+          "app.kubernetes.io/name": "sbs",
+          "gateway.networking.k8s.io/gateway-name": "sbs"
+        }
+      },
+      "status": {}
+    }
+  ]
+}

@@ -1,0 +1,1764 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 6,
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/managed-by": "Helm",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "app.kubernetes.io/version": "2.3.13",
+          "helm.sh/chart": "enterprise-kgateway-2.3.13",
+          "kgateway": "kgateway"
+        },
+        "name": "enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "kgateway",
+            "app.kubernetes.io/name": "enterprise-kgateway",
+            "kgateway": "kgateway"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/component": "controller",
+              "app.kubernetes.io/instance": "kgateway",
+              "app.kubernetes.io/name": "enterprise-kgateway",
+              "kgateway": "kgateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "controller",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/enterprise-kgateway-controller:2.3.13",
+                "resources": {
+                  "requests": {
+                    "cpu": "50m",
+                    "memory": "128Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "enterprise-kgateway"
+          }
+        }
+      },
+      "status": {
+        "replicas": 2,
+        "readyReplicas": 2
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "kgwrl"
+        },
+        "generation": 5,
+        "labels": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/component": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-kgwrl",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "rate-limiter",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-rate-limiter",
+          "gateway.solo.io/gatewayclass": "kgwrl"
+        },
+        "name": "rate-limiter-kgwrl",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app": "rate-limiter",
+            "app.kubernetes.io/instance": "rate-limiter-kgwrl",
+            "rate-limiter": "rate-limiter"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "rate-limiter",
+              "app.kubernetes.io/component": "rate-limiter",
+              "app.kubernetes.io/instance": "rate-limiter-kgwrl",
+              "app.kubernetes.io/managed-by": "enterprise-kgateway",
+              "app.kubernetes.io/name": "rate-limiter",
+              "app.kubernetes.io/version": "2.3.13",
+              "gateway.solo.io/gatewayclass": "kgwrl",
+              "rate-limiter": "rate-limiter"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "rate-limiter",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/rate-limiter:2.3.13",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "64Mi"
+                  }
+                }
+              }
+            ],
+            "serviceAccountName": "rate-limiter-kgateway-system-kgwrl"
+          }
+        }
+      },
+      "status": {
+        "replicas": 2,
+        "readyReplicas": 2
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "kgwrl",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "kgwrl",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.networking.k8s.io/gateway-class-name": "kgwrl",
+          "gateway.networking.k8s.io/gateway-name": "kgwrl",
+          "kgateway": "kube-gateway"
+        },
+        "name": "kgwrl",
+        "namespace": "kgwrl",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "controller": true,
+            "kind": "Gateway",
+            "name": "kgwrl"
+          }
+        ]
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "kgwrl",
+            "app.kubernetes.io/name": "kgwrl",
+            "gateway.networking.k8s.io/gateway-name": "kgwrl"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/component": "proxy",
+              "app.kubernetes.io/instance": "kgwrl",
+              "app.kubernetes.io/name": "kgwrl",
+              "gateway.networking.k8s.io/gateway-class-name": "kgwrl",
+              "gateway.networking.k8s.io/gateway-name": "kgwrl",
+              "kgateway": "kube-gateway"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "kgateway-proxy",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/envoy-wrapper:2.3.13",
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  }
+                }
+              },
+              {
+                "name": "sds",
+                "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/sds:2.3.13"
+              },
+              {
+                "name": "istio-proxy",
+                "image": "docker.io/istio/proxyv2:1.28.10"
+              }
+            ],
+            "serviceAccountName": "kgwrl"
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl-client",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "kgwrl-client"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "kgwrl-client"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "curl",
+                "image": "curlimages/curl:8.11.1",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl-echo",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "kgwrl-echo"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "kgwrl-echo"
+            },
+            "annotations": {}
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "echo",
+                "image": "hashicorp/http-echo:1.0.0",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "generation": 9,
+        "labels": {
+          "app": "kgwrl-redis",
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl-redis",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "kgwrl-redis"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "kgwrl-redis"
+            },
+            "annotations": {
+              "sidecar.istio.io/inject": "false"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "name": "redis",
+                "image": "redis:7.0.15-alpine",
+                "resources": {
+                  "requests": {
+                    "cpu": "50m",
+                    "memory": "64Mi"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "replicas": 1,
+        "readyReplicas": 1
+      }
+    },
+    {
+      "apiVersion": "enterprisekgateway.solo.io/v1alpha1",
+      "kind": "EnterpriseKgatewayParameters",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl-extensions",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "kube": {
+          "sharedExtensions": {
+            "extCache": {
+              "enabled": false
+            },
+            "extauth": {
+              "enabled": false
+            },
+            "ratelimiter": {
+              "podDisruptionBudget": {
+                "spec": {
+                  "minAvailable": 1
+                }
+              },
+              "redis": {
+                "address": "kgwrl-redis.kgwrl.svc:6379",
+                "auth": {
+                  "secretRef": {
+                    "name": "kgwrl-redis-auth",
+                    "passwordKey": "password",
+                    "usernameKey": "username"
+                  }
+                },
+                "certs": {
+                  "caCertKey": "ca.crt",
+                  "caCertSecretRef": {
+                    "name": "kgwrl-redis-ca"
+                  }
+                },
+                "socketType": "tls"
+              },
+              "replicas": 2,
+              "resources": {
+                "requests": {
+                  "cpu": "100m",
+                  "memory": "64Mi"
+                }
+              }
+            },
+            "waf": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "enterprisekgateway.solo.io/v1alpha1",
+      "kind": "EnterpriseKgatewayParameters",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl-proxy",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "kube": {
+          "envoyContainer": {
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          },
+          "istio": {
+            "istioProxyContainer": {
+              "image": {
+                "registry": "docker.io/istio",
+                "repository": "proxyv2",
+                "tag": "1.28.10"
+              },
+              "istioDiscoveryAddress": "istiod.istio-system.svc:15012",
+              "istioMetaClusterId": "kgw",
+              "istioMetaMeshId": "mesh1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "enterprisekgateway.solo.io/v1alpha1",
+      "kind": "EnterpriseKgatewayTrafficPolicy",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "entRateLimit": {
+          "global": {
+            "rateLimitConfigRefs": [
+              {
+                "name": "kgwrl",
+                "namespace": "kgwrl"
+              }
+            ]
+          }
+        },
+        "targetRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "HTTPRoute",
+            "name": "kgwrl"
+          }
+        ]
+      },
+      "status": {
+        "ancestors": [
+          {
+            "ancestorRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "kgwrl",
+              "namespace": "kgwrl"
+            },
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Policy accepted",
+                "observedGeneration": 1,
+                "reason": "Valid",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Attached to all targets",
+                "observedGeneration": 1,
+                "reason": "Attached",
+                "status": "True",
+                "type": "Attached"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "Gateway",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "gatewayClassName": "kgwrl",
+        "infrastructure": {
+          "parametersRef": {
+            "group": "enterprisekgateway.solo.io",
+            "kind": "EnterpriseKgatewayParameters",
+            "name": "kgwrl-proxy"
+          }
+        },
+        "listeners": [
+          {
+            "allowedRoutes": {
+              "namespaces": {
+                "from": "Same"
+              }
+            },
+            "name": "http",
+            "port": 8080,
+            "protocol": "HTTP"
+          }
+        ]
+      },
+      "status": {
+        "addresses": [
+          {
+            "type": "IPAddress",
+            "value": "172.20.255.254"
+          }
+        ],
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-22T22:16:05Z",
+            "message": "Successfully accepted Gateway",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-12-22T22:16:05Z",
+            "message": "Successfully programmed Gateway",
+            "observedGeneration": 1,
+            "reason": "Programmed",
+            "status": "True",
+            "type": "Programmed"
+          },
+          {
+            "lastTransitionTime": "2026-12-22T22:16:05Z",
+            "message": "Successfully resolved all Gateway references",
+            "observedGeneration": 1,
+            "reason": "ResolvedRefs",
+            "status": "True",
+            "type": "ResolvedRefs"
+          }
+        ],
+        "listeners": [
+          {
+            "attachedRoutes": 1,
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Successfully accepted Listener",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Successfully verified that Listener has no conflicts",
+                "observedGeneration": 1,
+                "reason": "NoConflicts",
+                "status": "False",
+                "type": "Conflicted"
+              },
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Successfully programmed Listener",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "Programmed"
+              }
+            ],
+            "name": "http",
+            "supportedKinds": [
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "HTTPRoute"
+              },
+              {
+                "group": "gateway.networking.k8s.io",
+                "kind": "GRPCRoute"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 4,
+        "name": "enterprise-kgateway"
+      },
+      "spec": {
+        "controllerName": "solo.io/enterprise-kgateway",
+        "description": "Standard class for managing Gateway API ingress traffic.",
+        "parametersRef": {
+          "group": "gateway.kgateway.dev",
+          "kind": "GatewayParameters",
+          "name": "istio-mesh",
+          "namespace": "kgateway-system"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-22T17:17:37Z",
+            "message": "GatewayClass accepted by kgateway controller",
+            "observedGeneration": 4,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "supportedFeatures": [
+          {
+            "name": "BackendTLSPolicy"
+          },
+          {
+            "name": "BackendTLSPolicySANValidation"
+          },
+          {
+            "name": "GRPCRoute"
+          },
+          {
+            "name": "GRPCRouteNamedRouteRule"
+          },
+          {
+            "name": "Gateway"
+          },
+          {
+            "name": "GatewayAddressEmpty"
+          },
+          {
+            "name": "GatewayBackendClientCertificate"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidation"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidationInsecureFallback"
+          },
+          {
+            "name": "GatewayHTTPListenerIsolation"
+          },
+          {
+            "name": "GatewayInfrastructurePropagation"
+          },
+          {
+            "name": "GatewayPort8080"
+          },
+          {
+            "name": "GatewayStaticAddresses"
+          },
+          {
+            "name": "HTTPRoute"
+          },
+          {
+            "name": "HTTPRoute303RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute307RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute308RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolH2C"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolWebSocket"
+          },
+          {
+            "name": "HTTPRouteBackendRequestHeaderModification"
+          },
+          {
+            "name": "HTTPRouteBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteCORS"
+          },
+          {
+            "name": "HTTPRouteDestinationPortMatching"
+          },
+          {
+            "name": "HTTPRouteHostRewrite"
+          },
+          {
+            "name": "HTTPRouteMethodMatching"
+          },
+          {
+            "name": "HTTPRouteNamedRouteRule"
+          },
+          {
+            "name": "HTTPRouteParentRefPort"
+          },
+          {
+            "name": "HTTPRoutePathRedirect"
+          },
+          {
+            "name": "HTTPRoutePathRewrite"
+          },
+          {
+            "name": "HTTPRoutePortRedirect"
+          },
+          {
+            "name": "HTTPRouteQueryParamMatching"
+          },
+          {
+            "name": "HTTPRouteRequestMirror"
+          },
+          {
+            "name": "HTTPRouteRequestMultipleMirrors"
+          },
+          {
+            "name": "HTTPRouteRequestPercentageMirror"
+          },
+          {
+            "name": "HTTPRouteRequestTimeout"
+          },
+          {
+            "name": "HTTPRouteResponseHeaderModification"
+          },
+          {
+            "name": "HTTPRouteRetry"
+          },
+          {
+            "name": "HTTPRouteRetryBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteRetryConnectionError"
+          },
+          {
+            "name": "HTTPRouteSchemeRedirect"
+          },
+          {
+            "name": "ListenerSet"
+          },
+          {
+            "name": "ReferenceGrant"
+          },
+          {
+            "name": "TCPRoute"
+          },
+          {
+            "name": "TLSRoute"
+          },
+          {
+            "name": "TLSRouteModeMixed"
+          },
+          {
+            "name": "TLSRouteModeTerminate"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "istio"
+      },
+      "spec": {
+        "controllerName": "istio.io/gateway-controller",
+        "description": "The default Istio GatewayClass"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-22T19:42:48Z",
+            "message": "Handled by Istio controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "name": "istio-remote"
+      },
+      "spec": {
+        "controllerName": "istio.io/unmanaged-gateway",
+        "description": "Remote to this cluster. Does not deploy or affect configuration."
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-22T19:42:48Z",
+            "message": "Handled by Istio controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "annotations": {
+          "ambient.istio.io/waypoint-inbound-binding": "PROXY/15088"
+        },
+        "generation": 1,
+        "name": "kgateway-waypoint"
+      },
+      "spec": {
+        "controllerName": "solo.io/enterprise-kgateway",
+        "description": "Specialized class for Istio ambient mesh waypoint proxies."
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-22T17:17:37Z",
+            "message": "GatewayClass accepted by kgateway controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "supportedFeatures": [
+          {
+            "name": "BackendTLSPolicy"
+          },
+          {
+            "name": "BackendTLSPolicySANValidation"
+          },
+          {
+            "name": "GRPCRoute"
+          },
+          {
+            "name": "GRPCRouteNamedRouteRule"
+          },
+          {
+            "name": "Gateway"
+          },
+          {
+            "name": "GatewayAddressEmpty"
+          },
+          {
+            "name": "GatewayBackendClientCertificate"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidation"
+          },
+          {
+            "name": "GatewayFrontendClientCertificateValidationInsecureFallback"
+          },
+          {
+            "name": "GatewayHTTPListenerIsolation"
+          },
+          {
+            "name": "GatewayInfrastructurePropagation"
+          },
+          {
+            "name": "GatewayPort8080"
+          },
+          {
+            "name": "GatewayStaticAddresses"
+          },
+          {
+            "name": "HTTPRoute"
+          },
+          {
+            "name": "HTTPRoute303RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute307RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRoute308RedirectStatusCode"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolH2C"
+          },
+          {
+            "name": "HTTPRouteBackendProtocolWebSocket"
+          },
+          {
+            "name": "HTTPRouteBackendRequestHeaderModification"
+          },
+          {
+            "name": "HTTPRouteBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteCORS"
+          },
+          {
+            "name": "HTTPRouteDestinationPortMatching"
+          },
+          {
+            "name": "HTTPRouteHostRewrite"
+          },
+          {
+            "name": "HTTPRouteMethodMatching"
+          },
+          {
+            "name": "HTTPRouteNamedRouteRule"
+          },
+          {
+            "name": "HTTPRouteParentRefPort"
+          },
+          {
+            "name": "HTTPRoutePathRedirect"
+          },
+          {
+            "name": "HTTPRoutePathRewrite"
+          },
+          {
+            "name": "HTTPRoutePortRedirect"
+          },
+          {
+            "name": "HTTPRouteQueryParamMatching"
+          },
+          {
+            "name": "HTTPRouteRequestMirror"
+          },
+          {
+            "name": "HTTPRouteRequestMultipleMirrors"
+          },
+          {
+            "name": "HTTPRouteRequestPercentageMirror"
+          },
+          {
+            "name": "HTTPRouteRequestTimeout"
+          },
+          {
+            "name": "HTTPRouteResponseHeaderModification"
+          },
+          {
+            "name": "HTTPRouteRetry"
+          },
+          {
+            "name": "HTTPRouteRetryBackendTimeout"
+          },
+          {
+            "name": "HTTPRouteRetryConnectionError"
+          },
+          {
+            "name": "HTTPRouteSchemeRedirect"
+          },
+          {
+            "name": "ListenerSet"
+          },
+          {
+            "name": "ReferenceGrant"
+          },
+          {
+            "name": "TCPRoute"
+          },
+          {
+            "name": "TLSRoute"
+          },
+          {
+            "name": "TLSRouteModeMixed"
+          },
+          {
+            "name": "TLSRouteModeTerminate"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "GatewayClass",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl"
+      },
+      "spec": {
+        "controllerName": "solo.io/enterprise-kgateway",
+        "parametersRef": {
+          "group": "enterprisekgateway.solo.io",
+          "kind": "EnterpriseKgatewayParameters",
+          "name": "kgwrl-extensions",
+          "namespace": "kgateway-system"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-22T22:16:05Z",
+            "message": "GatewayClass accepted by kgateway controller",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "gateway.kgateway.dev/v1alpha1",
+      "kind": "GatewayParameters",
+      "metadata": {
+        "generation": 2,
+        "labels": {
+          "app.kubernetes.io/managed-by": "solomog"
+        },
+        "name": "istio-mesh",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "kube": {
+          "istio": {
+            "istioProxyContainer": {
+              "image": {
+                "registry": "docker.io/istio",
+                "repository": "proxyv2",
+                "tag": "1.28.10"
+              },
+              "istioDiscoveryAddress": "istiod.istio-system.svc:15012",
+              "istioMetaClusterId": "kgw",
+              "istioMetaMeshId": "mesh1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "hostnames": [
+          "kgwrl.test"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "kgwrl"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "kgwrl-echo",
+                "port": 5678,
+                "weight": 1
+              }
+            ],
+            "matches": [
+              {
+                "path": {
+                  "type": "PathPrefix",
+                  "value": "/"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "status": {
+        "parents": [
+          {
+            "conditions": [
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Successfully accepted Route",
+                "observedGeneration": 1,
+                "reason": "Accepted",
+                "status": "True",
+                "type": "Accepted"
+              },
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Successfully resolved all references",
+                "observedGeneration": 1,
+                "reason": "ResolvedRefs",
+                "status": "True",
+                "type": "ResolvedRefs"
+              },
+              {
+                "lastTransitionTime": "2026-12-22T22:16:05Z",
+                "message": "Successfully programmed Route",
+                "observedGeneration": 1,
+                "reason": "Programmed",
+                "status": "True",
+                "type": "kgateway.dev/Programmed"
+              }
+            ],
+            "controllerName": "solo.io/enterprise-kgateway",
+            "parentRef": {
+              "group": "gateway.networking.k8s.io",
+              "kind": "Gateway",
+              "name": "kgwrl"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "enterprise-kgateway-68cfccf9d8-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "kgateway": "kgateway",
+          "pod-template-hash": "68cfccf9d8"
+        },
+        "name": "enterprise-kgateway-68cfccf9d8-t8hsw",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "enterprise-kgateway-68cfccf9d8"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "controller",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/enterprise-kgateway-controller:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "enterprise-kgateway-68cfccf9d8-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "kgateway": "kgateway",
+          "pod-template-hash": "68cfccf9d8"
+        },
+        "name": "enterprise-kgateway-68cfccf9d8-xmwdd",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "enterprise-kgateway-68cfccf9d8"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "controller",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/enterprise-kgateway-controller:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "128Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "enterprise-kgateway"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "kgwrl"
+        },
+        "generateName": "rate-limiter-kgwrl-7d949b8b9-",
+        "generation": 1,
+        "labels": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/component": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-kgwrl",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "rate-limiter",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/gatewayclass": "kgwrl",
+          "pod-template-hash": "7d949b8b9",
+          "rate-limiter": "rate-limiter"
+        },
+        "name": "rate-limiter-kgwrl-7d949b8b9-4fnh9",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "rate-limiter-kgwrl-7d949b8b9"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "rate-limiter",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/rate-limiter:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "rate-limiter-kgateway-system-kgwrl"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "kgwrl"
+        },
+        "generateName": "rate-limiter-kgwrl-7d949b8b9-",
+        "generation": 1,
+        "labels": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/component": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-kgwrl",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "rate-limiter",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/gatewayclass": "kgwrl",
+          "pod-template-hash": "7d949b8b9",
+          "rate-limiter": "rate-limiter"
+        },
+        "name": "rate-limiter-kgwrl-7d949b8b9-jdsnd",
+        "namespace": "kgateway-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "rate-limiter-kgwrl-7d949b8b9"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "rate-limiter",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/rate-limiter:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "rate-limiter-kgateway-system-kgwrl"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "kgwrl-74fc4d5c9b-",
+        "generation": 1,
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "kgwrl",
+          "app.kubernetes.io/name": "kgwrl",
+          "gateway.networking.k8s.io/gateway-class-name": "kgwrl",
+          "gateway.networking.k8s.io/gateway-name": "kgwrl",
+          "kgateway": "kube-gateway",
+          "pod-template-hash": "74fc4d5c9b"
+        },
+        "name": "kgwrl-74fc4d5c9b-zxxsv",
+        "namespace": "kgwrl",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "kgwrl-74fc4d5c9b"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "kgateway-proxy",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/envoy-wrapper:2.3.13",
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              }
+            }
+          },
+          {
+            "name": "sds",
+            "image": "us-docker.pkg.dev/solo-public/enterprise-kgateway/sds:2.3.13"
+          },
+          {
+            "name": "istio-proxy",
+            "image": "docker.io/istio/proxyv2:1.28.10"
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "kgwrl"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "kgwrl-client-55f49dfc47-",
+        "generation": 1,
+        "labels": {
+          "app": "kgwrl-client",
+          "pod-template-hash": "55f49dfc47"
+        },
+        "name": "kgwrl-client-55f49dfc47-gdsql",
+        "namespace": "kgwrl",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "kgwrl-client-55f49dfc47"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "curl",
+            "image": "curlimages/curl:8.11.1",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "generateName": "kgwrl-echo-57875c4fd5-",
+        "generation": 1,
+        "labels": {
+          "app": "kgwrl-echo",
+          "pod-template-hash": "57875c4fd5"
+        },
+        "name": "kgwrl-echo-57875c4fd5-r22tg",
+        "namespace": "kgwrl",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "kgwrl-echo-57875c4fd5"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "echo",
+            "image": "hashicorp/http-echo:1.0.0",
+            "resources": {
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "annotations": {
+          "sidecar.istio.io/inject": "false"
+        },
+        "generateName": "kgwrl-redis-57d6597bfd-",
+        "generation": 1,
+        "labels": {
+          "app": "kgwrl-redis",
+          "pod-template-hash": "57d6597bfd"
+        },
+        "name": "kgwrl-redis-57d6597bfd-6bn2r",
+        "namespace": "kgwrl",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ReplicaSet",
+            "name": "kgwrl-redis-57d6597bfd"
+          }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "redis",
+            "image": "redis:7.0.15-alpine",
+            "resources": {
+              "requests": {
+                "cpu": "50m",
+                "memory": "64Mi"
+              }
+            }
+          }
+        ],
+        "nodeName": "kgw",
+        "serviceAccountName": "default"
+      },
+      "status": {
+        "phase": "Running"
+      }
+    },
+    {
+      "apiVersion": "ratelimit.solo.io/v1alpha1",
+      "kind": "RateLimitConfig",
+      "metadata": {
+        "generation": 1,
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "raw": {
+          "descriptors": [
+            {
+              "key": "kgwrl-client",
+              "rateLimit": {
+                "requestsPerUnit": 5,
+                "unit": "MINUTE"
+              }
+            }
+          ],
+          "rateLimits": [
+            {
+              "actions": [
+                {
+                  "requestHeaders": {
+                    "descriptorKey": "kgwrl-client",
+                    "headerName": "X-Kgwrl-Client"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "status": {
+        "observedGeneration": 1,
+        "state": "ACCEPTED"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/component": "controller",
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/managed-by": "Helm",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "app.kubernetes.io/version": "2.3.13",
+          "helm.sh/chart": "enterprise-kgateway-2.3.13",
+          "kgateway": "kgateway"
+        },
+        "name": "enterprise-kgateway",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc-xds",
+            "port": 9977,
+            "protocol": "TCP",
+            "targetPort": 9977
+          },
+          {
+            "name": "health",
+            "port": 9093,
+            "protocol": "TCP",
+            "targetPort": 9093
+          },
+          {
+            "name": "metrics",
+            "port": 9092,
+            "protocol": "TCP",
+            "targetPort": 9092
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "kgateway",
+          "app.kubernetes.io/name": "enterprise-kgateway",
+          "kgateway": "kgateway"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "annotations": {
+          "gateway.solo.io/gatewayclass-name": "kgwrl"
+        },
+        "labels": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/component": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-kgwrl",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "rate-limiter",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.solo.io/extension": "solo-rate-limiter",
+          "gateway.solo.io/gatewayclass": "kgwrl"
+        },
+        "name": "rate-limiter-kgwrl",
+        "namespace": "kgateway-system"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "grpc",
+            "port": 8083,
+            "protocol": "TCP",
+            "targetPort": 8083
+          },
+          {
+            "name": "ready",
+            "port": 8084,
+            "protocol": "TCP",
+            "targetPort": 8084
+          },
+          {
+            "name": "debug",
+            "port": 9091,
+            "protocol": "TCP",
+            "targetPort": 9091
+          }
+        ],
+        "selector": {
+          "app": "rate-limiter",
+          "app.kubernetes.io/instance": "rate-limiter-kgwrl",
+          "rate-limiter": "rate-limiter"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "finalizers": [
+          "service.kubernetes.io/load-balancer-cleanup"
+        ],
+        "labels": {
+          "app.kubernetes.io/component": "proxy",
+          "app.kubernetes.io/instance": "kgwrl",
+          "app.kubernetes.io/managed-by": "enterprise-kgateway",
+          "app.kubernetes.io/name": "kgwrl",
+          "app.kubernetes.io/version": "2.3.13",
+          "gateway.networking.k8s.io/gateway-class-name": "kgwrl",
+          "gateway.networking.k8s.io/gateway-name": "kgwrl",
+          "kgateway": "kube-gateway"
+        },
+        "name": "kgwrl",
+        "namespace": "kgwrl",
+        "ownerReferences": [
+          {
+            "apiVersion": "gateway.networking.k8s.io/v1",
+            "controller": true,
+            "kind": "Gateway",
+            "name": "kgwrl"
+          }
+        ]
+      },
+      "spec": {
+        "type": "LoadBalancer",
+        "ports": [
+          {
+            "name": "listener-8080",
+            "nodePort": 30318,
+            "port": 8080,
+            "protocol": "TCP",
+            "targetPort": 8080
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "kgwrl",
+          "app.kubernetes.io/name": "kgwrl",
+          "gateway.networking.k8s.io/gateway-name": "kgwrl"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl-echo",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "http",
+            "port": 5678,
+            "protocol": "TCP",
+            "targetPort": 5678
+          }
+        ],
+        "selector": {
+          "app": "kgwrl-echo"
+        }
+      },
+      "status": {}
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "solomog.io/bundle": "kgw-ratelimit-redis"
+        },
+        "name": "kgwrl-redis",
+        "namespace": "kgwrl"
+      },
+      "spec": {
+        "type": "ClusterIP",
+        "ports": [
+          {
+            "name": "tls-redis",
+            "port": 6379,
+            "protocol": "TCP",
+            "targetPort": 6379
+          }
+        ],
+        "selector": {
+          "app": "kgwrl-redis"
+        }
+      },
+      "status": {}
+    }
+  ]
+}
