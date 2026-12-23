@@ -321,9 +321,9 @@ context with per-cluster `SOLO_CLUSTER` / `SOLO_NETWORK` / `ISTIO_VERSION`.
   and uses a `URLRewrite` filter (ReplacePrefixMatch `/`) so `/httpbin/get` → httpbin's `/get`.
   httpbin is the gateway-agnostic routing smoke test (the only routable sample for kgateway).
 
-### Inspect agentgateway / kagent config (`routes` / `graph`)
+### Inspect gateway, mesh, and agent config (`routes` / `graph`)
 Two read-only views over the same CR relationship model (`routes` is agentgateway only; `graph`
-also covers kagent and Agent Substrate):
+also covers kagent, Agent Substrate, kgateway, Gloo Edge, and Istio):
 - **`routes`** ([scripts/routes.sh](scripts/routes.sh)) — terminal table: Gateway → listeners →
   HTTPRoutes (host/path → backend, attached policies, ACTIVE per `.status`). Deliberately
   **not** from the proxy `/config_dump` — dump only shows *accepted* config, so rejected
@@ -346,6 +346,15 @@ also covers kagent and Agent Substrate):
   pod image tag is in the files. Object YAML is embedded; secret-looking fields
   (`data`, `stringData`, `accessKey`, `token`, and similar) are redacted. A connected
   graph means the files reference each other. It does not mean a controller would accept them.
+  - **kgateway, Gloo Edge, and Istio** are one registry + model pair each in
+    [scripts/lib/graph/products/](scripts/lib/graph/products/README.md). To add a product, add a pair there and a
+    `scripts/test-graph-<id>.sh`; read that README first. `ownership.jq` gives each Gateway to the product whose
+    `controller` regex matches its GatewayClass, and routes follow their parents. A class that no product claims is
+    reported as skipped, not drawn. `merge.jq` keeps one node per object, so a Service that two products use is shared.
+  - **`FILTER=`** (CLI-only, like the `bundles:list` one) matches part of a namespace or `solomog.io/bundle` label and
+    keeps what the matches' traffic passes through. The page has the same box. Selecting a node highlights its path by the
+    same rules, which depend on edge direction (`up`). Ten or more nodes whose edges lead to the same places are drawn
+    as one.
   - **kagent + substrate** come from [scripts/lib/graph/kagent.jq](scripts/lib/graph/kagent.jq),
     merged onto the same canvas. It is **shape-driven, not group-driven**: one builder reads
     0.10 (`kagent.dev/v1alpha2`, `spec.declarative`) and 1.0 (`api.kagent.dev/v1alpha3`, and the
@@ -356,14 +365,14 @@ also covers kagent and Agent Substrate):
   name. A Service backend stays solid on a live cluster, because Services are not all
   listed there. A Gateway that exists but is not an agentgateway class is skipped, not
   ghosted.
-  - **One page, view switch** (`agentgateway | kagent · substrate | all`, hidden when only one
-    side exists). Each side gets its own breadthfirst layout, placed left→right. Separate tabs
+  - **One page, view switch** (`agentgateway | kagent · substrate | <each product> | all`, hidden when only one
+    side exists). Each side gets its own breadthfirst layout, placed left→right (three or more can wrap). Separate tabs
     would lose the **cross-product edges** (`cross:true`, dashed orange): a RemoteMCPServer /
     ModelConfig URL that resolves to an agentgateway Gateway (Service name, status address,
     `solomog.io/host`) + longest-prefix HTTPRoute, and an agentgateway Service/static backend
     whose Service selects a kagent/substrate Deployment. A single-product view pulls the far
     end of each cross edge in as a faded "bridge" node.
-  - **Layout roots are Gateways and kagent controllers only.** Substrate (`ate-controller`) is
+  - **Layout roots are Gateways, kagent controllers, and nodes a product model flags `root` (istiod).** Substrate (`ate-controller`) is
     NOT a root: it is kagent's runtime layer, and as a second root it hoists pools and pods up
     beside the Agents and tangles the tree. It is a root only on a substrate-only cluster.
   - **Unused** is per side: agentgateway is undirected from Gateways (policies point at their
@@ -1116,7 +1125,7 @@ Scanners skip `SOLOMOG_RUN_PID`, the wrapper's own pid.
   fixtures only — no sudo, no write),
 `bash scripts/test-validate.sh` (CLI preflight, [scripts/lib/validate.sh](scripts/lib/validate.sh);
 injects fixture task/key lists — no live `task --list` in the assertion cases),
-`bash scripts/test-graph-files.sh` (file-mode `graph` plus ghost nodes; no cluster),
+`bash scripts/test-graph.sh` (every `test-graph-*.sh` at the same time; page checks need Chrome; no cluster),
 `bash scripts/test-explain.sh` (`explain` / `wwit` recipes; no cluster, no execute),
 `bash scripts/test-runs.sh` (in-flight run notice; no cluster),
 `bash scripts/test-ui.sh` (🗿 quips stay off unless `SOLOMOG_SERIOUS` is `0`/`false`/`no`/`off`, [scripts/lib/ui.sh](scripts/lib/ui.sh)),

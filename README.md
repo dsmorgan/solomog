@@ -513,7 +513,9 @@ solomog routes CLUSTER=a1
 solomog routes CLUSTER=a1 WIDE=true          # also matchers/filters + failure reasons
 
 # Browser: interactive HTML graph (Gateway → routes → backends → policies + control plane)
+# for agentgateway, kagent, kgateway, Gloo Edge, and Istio
 solomog graph CLUSTER=a1
+solomog graph CLUSTER=a1 FILTER=team-a       # only matching namespaces or bundles, and their path
 solomog graph CLUSTER=a1 OPEN=false          # write HTML only
 solomog graph CLUSTER=a1 DUMP=false          # skip proxy /config_dump (faster; no live version)
 
@@ -543,6 +545,9 @@ solomog envoy CLUSTER=a8 SELECTOR=app=reviews CONTAINER=istio-proxy
   loaded, and embeds the dump (Dump button → summary + download). Soft-fails if the
   admin port is unreachable (falls back to the dataplane image tag for version).
   `DUMP=false` skips the fetch entirely.
+- **On a crowded cluster**, use the view for one product, or type part of a namespace or bundle name in the
+  filter box. Click a node to highlight everything upstream and downstream of it. Ten or more nodes
+  with the same connections are drawn as one with a count; click it to list them.
 - **`INPUT=`** reads that model from files instead of a cluster. Pass a file or a
   directory; `graph` detects which. Do not pass `CLUSTER` as well. A reference to an
   object that is not in the files (or, on a cluster, not in the snapshot) is a ghost:
@@ -832,7 +837,7 @@ solomog
 │   ├── prepare-kagent.sh       # validate provider + create Enterprise JWT/OIDC secrets
 │   ├── mesh.sh                 # multi-cluster Istio (istio module per cluster, shared CA)
 │   ├── expose.sh / route-host.sh
-│   ├── routes.sh / graph.sh    # inspect agentgateway config
+│   ├── routes.sh / graph.sh    # inspect gateway, mesh, and agent config
 │   ├── clusters.sh             # cluster:list / cluster:show
 │   ├── env-backup.sh / env-sync.sh / env-diff.sh
 │   ├── gcp-refresh.sh / aws-refresh.sh / agentcore-env.sh
@@ -848,7 +853,7 @@ solomog
 │   ├── lib/hosts.sh            # the one privileged /etc/hosts write + stamped teardown
 │   ├── lib/gateway.sh / lib/envfile.sh / lib/ui.sh / lib/runs.sh
 │   ├── lib/vsphere.sh / lib/opnsense.sh   # IP+VIP allocators; DNS=real record upserts
-│   ├── lib/graph/              # cytoscape, kagent model, and CR-file ingest for graph
+│   ├── lib/graph/              # graph models (one pair per product in products/), page, CR-file ingest
 │   └── apps/
 ├── certs/                      # generated shared root CA (gitignored; delete to rotate)
 ├── docs/specs/                 # design specs (vsphere-provisioner.md)

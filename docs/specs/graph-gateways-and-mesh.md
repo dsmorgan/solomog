@@ -1,6 +1,6 @@
 # Spec: `solomog graph` for kgateway, Gloo Edge, and Istio
 
-Status: agreed 2026-12-23. Phases 1 and 2 are done. The contract for product files is
+Status: agreed 2026-12-23. Phases 1, 2, and 3 are done. Phase 4 is optional and not decided. The contract for product files is
 [`scripts/lib/graph/products/README.md`](../../scripts/lib/graph/products/README.md).
 
 ## Goal
@@ -90,7 +90,7 @@ skipped.
 
 **Done when** each of the four clusters renders correctly, and screenshots are checked by eye.
 
-**Found in phase 2, to do here:**
+**Found in phase 2, and done here:**
 
 - Edges between nodes in the same row run straight through whatever sits between them. Curve them.
 - Edge labels overlap when a route has many children and policies.
@@ -102,6 +102,14 @@ skipped.
 - A ReferenceGrant's "used by" row gives only the kind and namespace. Name the routes that depend on the grant.
 - Selecting a ReferenceGrant highlights those routes and their edges to the target. Don't draw permanent edges from the grant to the
   routes: `from` names a namespace, not a route.
+
+**Known limits, from the phase 3 review:**
+
+- An HTTPRoute on an Istio Gateway points straight at its Service, even when a DestinationRule applies to that host. A
+  VirtualService goes through the rule. Confirm how Istio picks the rule for a Gateway API gateway before drawing it.
+- Selecting a policy that covers one rule highlights the paths of all the route's rules. The label on the edge names the rule.
+- An AgentgatewayPolicy and an EnterpriseAgentgatewayPolicy with the same namespace and name share one node ID, so one is drawn.
+- agentgateway's TCPRoutes, TLSRoutes, UDPRoutes, and ReferenceGrants are reported, not drawn.
 
 ### Phase 4: warnings on the graph (two agents in parallel, optional)
 
