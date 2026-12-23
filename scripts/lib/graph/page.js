@@ -19,11 +19,22 @@
   function side(p){return KSIDE[p]?'kagent':MODELS[p]?p:'agentgateway';}
   function sidesOf(n){return (n.data('products')||[n.data('product')]).map(side);}
   function statColor(s){return s==='ok'?'#3fe08f':s==='bad'?'#ff5f7a':s==='warn'?'#ffe45c':'#4a5578';}
+  // Kubernetes names have no spaces to wrap at, so break a long one after a hyphen or dot.
+  function wrapped(label){
+    return String(label==null?'':label).split('\n').map(function(line){
+      if(line.length<=24) return line;
+      var out=[''];
+      line.split(/([-.\/ ])/).forEach(function(p){
+        if(out[out.length-1].length+p.length>22&&p.length>1&&out[out.length-1]) out.push(p); else out[out.length-1]+=p;
+      });
+      return out.join('\n');
+    }).join('\n');
+  }
   var cy=cytoscape({
     container:document.getElementById('cy'),
     elements:D.elements,
     style:[{selector:'node',style:{
-        'label':'data(label)','font-size':10,'color':'#dfe6f5','text-wrap':'wrap','text-max-width':120,
+        'label':function(n){return wrapped(n.data('label'));},'font-size':10,'color':'#dfe6f5','text-wrap':'wrap','text-max-width':150,
         'text-valign':'bottom','text-margin-y':4,'width':26,'height':26,
         'background-color':function(n){return kcolor(n.data('styleKey'));},
         'border-width':3,'border-color':function(n){return statColor(n.data('status'));}}}
@@ -72,7 +83,7 @@
   });
 
   // ── visibility: view (product) × unused toggle × aux toggle ──────────────────
-  var STATE={view:'all',unused:false,aux:false,filter:D.filter||'',collapse:true};
+  var STATE={views:[],unused:false,aux:false,filter:D.filter||'',collapse:true};
   var SIDE_IDS=['agentgateway','kagent'].concat((D.sides||[]).map(function(s){return s.id;}));
   var SIDES={};
   cy.nodes().forEach(function(n){ if(n.data('product')) sidesOf(n).forEach(function(s){SIDES[s]=true;}); });
@@ -83,6 +94,7 @@
     if(n.data('aux')&&!STATE.aux) return false;
     return true;
   }
+  function inView(n){return !STATE.views.length||sidesOf(n).some(function(s){return STATE.views.indexOf(s)>=0;});}
   function applyVisibility(){
     unhighlight();
     cy.remove('node[?isGroup]'); REP={};
@@ -90,11 +102,10 @@
       cy.nodes().removeClass('bridge context');
       var shown={};
       cy.nodes().forEach(function(n){
-        var inView=STATE.view==='all'||sidesOf(n).indexOf(STATE.view)>=0;
-        if(inView&&passesToggles(n)) shown[n.id()]=true;
+        if(inView(n)&&passesToggles(n)) shown[n.id()]=true;
       });
-      // single-product view: pull in the far end of each cross-product edge as a bridge
-      if(STATE.view!=='all'){
+      // not every product: pull in the far end of each cross-product edge as a bridge
+      if(STATE.views.length){
         cy.edges('[?cross]').forEach(function(e){
           var s=e.source(), t=e.target();
           if(shown[s.id()]&&!shown[t.id()]&&passesToggles(t)){shown[t.id()]=true;t.addClass('bridge');}
@@ -327,8 +338,8 @@
     cy.batch(function(){
       cy.edges().removeClass('bow crowded');
       cy.nodes(':visible').forEach(function(n){
-        var p=n.position(), w=n.width()/2+5, h=n.height()/2+5, lines=String(n.data('label')||'').split('\n');
-        var lw=Math.min(120,Math.max.apply(null,lines.map(function(l){return l.length;}))*5.6)/2;
+        var p=n.position(), w=n.width()/2+5, h=n.height()/2+5, lines=wrapped(n.data('label')).split('\n');
+        var lw=Math.min(150,Math.max.apply(null,lines.map(function(l){return l.length;}))*5.6)/2;
         nodes.add({id:n.id(),x1:p.x-w,x2:p.x+w,y1:p.y-h,y2:p.y+h,cost:1});
         nodes.add({id:n.id(),x1:p.x-lw,x2:p.x+lw,y1:p.y+h,y2:p.y+h+12*lines.length,cost:.2});
       });
@@ -339,7 +350,7 @@
         skip[s]=skip[t]=true;
         if(pairs[[s,t].sort().join('>')]===1&&s!==t){
           var up=b.x>=a.x?-1:1, low=Infinity, step=Math.min(60,30+len*.05), n=Math.min(60,Math.max(8,Math.ceil(len/12)));
-          [0,1,-1,2,-2,3,-3,4,-4].some(function(m){
+          [0,1,-1,2,-2,3,-3,4,-4,5.5,-5.5,7,-7,9,-9].some(function(m){
             var bow=m*step*2*up, c=0;
             for(var i=1;i<n;i++){var p=curveAt(a,b,bow,i/n);c+=nodes.cost({x1:p.x-1,x2:p.x+1,y1:p.y-1,y2:p.y+1},skip);}
             if(c<low-.5||(m===0)){low=c;best=bow;}
@@ -363,17 +374,44 @@
   // Hierarchical layout per product side, then the sides placed left→right. Per-side layout keeps
   // each product's tree readable; cross edges simply span the gap. In a single-product view the
   // bridge nodes join that side's layout so they sit next to what references them.
+  function labelsCollide(nodes){
+    if(nodes.length>600) return false;
+    var b=nodes.map(function(n){
+      var p=n.position(), lines=wrapped(n.data('label')).split('\n'), y=p.y+n.height()/2+4;
+      var w=Math.max.apply(null,lines.map(function(l){return l.length;}))*5.2/2;
+      return {x1:p.x-w,x2:p.x+w,y1:y,y2:y+11*lines.length};
+    });
+    return b.some(function(o,i){for(var j=i+1;j<b.length;j++) if(o.x1<b[j].x2&&o.x2>b[j].x1&&o.y1<b[j].y2&&o.y2>b[j].y1) return true; return false;});
+  }
   function relayout(){
     var vis=cy.nodes(':visible');
-    var groups;
-    if(STATE.view==='all'&&MANY){
-      var at={}; vis.forEach(function(n){at[n.id()]=side(n.data('product'));});
+    var groups, shared=null;
+    if(MANY&&STATE.views.length!==1){
+      var at={}, open=STATE.views.length?STATE.views:SIDE_IDS;
+      vis.forEach(function(n){at[n.id()]=[side(n.data('product'))].concat(sidesOf(n)).filter(function(s){return open.indexOf(s)>=0;})[0]||'';});
       // A node whose only links lead to another side, such as a ReferenceGrant on a shared Service, sits there.
       vis.forEach(function(n){
         var near=n.neighborhood('node').filter(function(m){return at[m.id()];});
         if(near.length&&!n.data('root')&&!near.some(function(m){return at[m.id()]===at[n.id()];})) at[n.id()]=at[near[0].id()];
+        if(!at[n.id()]) at[n.id()]=open[0];
       });
-      groups=SIDE_IDS.map(function(s){return vis.filter(function(n){return at[n.id()]===s;});});
+      groups=SIDE_IDS.map(function(s){return vis.filter(function(n){return at[n.id()]===s;});}).filter(function(g){return g.length;});
+      // Two products: what both use goes under them, with whatever hangs only from that.
+      if(groups.length===2){
+        var mid={};
+        vis.forEach(function(n){if(!n.data('root')&&sidesOf(n).filter(function(s){return open.indexOf(s)>=0;}).length>1) mid[n.id()]=true;});
+        for(var grew=Object.keys(mid).length>0;grew;){
+          grew=false;
+          vis.forEach(function(n){
+            if(mid[n.id()]||n.data('root')||n.data('isUnusedAnchor')) return;
+            var near=n.neighborhood('node').filter(':visible');
+            if(near.length&&!near.some(function(m){return !mid[m.id()];})){mid[n.id()]=true;grew=true;}
+          });
+        }
+        shared=vis.filter(function(n){return mid[n.id()];});
+        if(!shared.length||groups.some(function(g){return !g.difference(shared).length;})) shared=null;
+        else groups=[groups[0].difference(shared),shared,groups[1].difference(shared)];
+      }
     } else groups=[vis];
     var laid=[];
     groups.forEach(function(nodes){
@@ -393,8 +431,18 @@
           return !n.hasClass('bridge')&&!n.data('ghost')&&(n.data('kind')==='HTTPRoute'||n.data('kind')==='Agent'||n.data('kind')==='SandboxAgent');
         }));
       }
-      eles.layout({name:'breadthfirst',directed:false,roots:roots.length?roots:undefined,
-        spacingFactor:1.3,padding:30,avoidOverlap:true,animate:false}).run();
+      if(nodes===shared) roots=nodes.filter(function(n){return sidesOf(n).length>1;});
+      // Nodes with no line at all would take the top row. They go in a row of their own underneath.
+      var alone=nodes.filter(function(n){return !roots.anySame(n)&&!n.connectedEdges(':visible').length;});
+      if(alone.length===nodes.length) alone=cy.collection();
+      function lay(room){
+        eles.difference(alone).layout({name:'breadthfirst',directed:false,roots:roots.length?roots:undefined,
+          spacingFactor:1.3,padding:30,avoidOverlap:true,nodeDimensionsIncludeLabels:room,animate:false}).run();
+      }
+      lay(false);
+      if(labelsCollide(nodes.difference(alone))) lay(true);
+      var tree=nodes.difference(alone).boundingBox();
+      alone.forEach(function(n,i){n.position({x:tree.x1+60+(i%10)*150,y:tree.y2+70+Math.floor(i/10)*70});});
       laid.push({nodes:nodes,bb:nodes.boundingBox()});
     });
     // Sides go left to right. Three or more can wrap, into the number of columns that zooms in furthest.
@@ -409,7 +457,12 @@
       return Math.min(cy.width()/w,cy.height()/(y+rowH));
     }
     if(laid.length>2) for(var c=laid.length;c>0;c--){var z=place(c);if(z>best*1.15){best=z;cols=c;}}
-    if(laid.length) place(cols,true);
+    if(shared&&laid.length===3&&laid[1].nodes===shared){
+      // Under both trees, centered, so the lines from each side run down and inward.
+      var mine=laid.splice(1,1)[0]; GAP=90; place(2,true);
+      var l=laid[0].nodes.boundingBox(), r=laid[1].nodes.boundingBox();
+      shared.shift({x:(l.x1+r.x2)/2-(mine.bb.x1+mine.bb.x2)/2,y:Math.max(l.y2,r.y2)+70-mine.bb.y1});
+    } else if(laid.length) place(cols,true);
     tidy(); renderLegend();
     cy.fit(cy.elements(':visible'),40);
   }
@@ -538,6 +591,13 @@
       else v=esc(v===''?'—':v);
       h+=row(k,v);
     });
+    // Policies for a whole namespace have no line to what they cover, and their product may be hidden.
+    var wide=cy.nodes('[role="policy"]').filter(function(p){return governed(p).indexOf(n)>=0;});
+    if(wide.length) h+=row('also covered by',wide.map(function(p){
+      var s=side(p.data('product')), what=String(p.data('label')).split('\n')[1];
+      return esc((MODELS[s]?MODELS[s].label+': ':'')+p.data('kind')+' '+p.data('name')+(what?' ('+what+')':''))
+        +(p.visible()?'':'<div class="hint" style="margin-top:0">hidden in this view</div>');
+    }).join('<br>')+'<div class="hint" style="margin-top:0">applies to pods in the mesh</div>');
     // who points at this node (excluding structural control-plane edges)
     var refs=n.incomers('edge').filter(function(e){return !STRUCTURAL[e.data('rel')];});
     if(refs.length&&(d.kind!=='Gateway'||MODELS[d.product])){
@@ -641,6 +701,8 @@
   var ORDER=Object.keys(KINDS);
   function sw(shape,color){return '<i class="'+shape+'" style="background:'+color+'"></i>';}
   function ring(color){return '<i class="ring" style="border-color:'+color+'"></i>';}
+  function fitLegend(){document.getElementById('legend').style.maxWidth=(cy.container().clientWidth-24)+'px';}
+  window.addEventListener('resize',fitLegend);
   function renderLegend(){
     var present={}, hasCross=false, hasMissing=false, hasWarn=false, groups=0;
     cy.nodes(':visible').forEach(function(n){
@@ -668,15 +730,26 @@
       +(groups?'<br><b style="color:#8a97b0">groups:</b> a double border is many look-alikes; click it to list them':'')
       +(terms().length?'<br><b style="color:#8a97b0">filter:</b> '+(MATCHED?MATCHED+' match; dimmed nodes are on their path':'<span style="color:#ff8098">nothing in this view matches'+(cy.nodes().some(function(n){return matches(n)&&!n.data('isGroup');})?'. Try the “all” view, or the unused and control-plane boxes':'')+'</span>'):'');
     document.getElementById('legend').innerHTML=h;
+    fitLegend();
   }
 
   // view switch — only when both sides have something to show
-  function setView(v){
-    STATE.view=v;
+  function readViews(v){   // "gloo-edge,kgateway" → the sides that are here, none meaning all
+    var ids=String(v||'').split(',').filter(function(id){return SIDES[id];});
+    return ids.length===Object.keys(SIDES).length?[]:ids;
+  }
+  function paintViews(){
     Array.prototype.forEach.call(document.querySelectorAll('#views button'),function(b){
-      b.className=b.getAttribute('data-view')===v?'on':'';
+      var id=b.getAttribute('data-view');
+      b.className=(id==='all'?!STATE.views.length:STATE.views.indexOf(id)>=0)?'on':'';
     });
-    applyVisibility(); relayout();
+  }
+  function setView(v){STATE.views=readViews(v);paintViews();applyVisibility();relayout();}
+  // From "all", a click narrows to that product. After that, clicks add and remove products.
+  function toggleView(id){
+    if(id==='all') return setView('');
+    var on=STATE.views.indexOf(id)>=0;
+    setView((on?STATE.views.filter(function(x){return x!==id;}):STATE.views.concat(id)).join(','));
   }
   // One button per product side that is actually on the cluster (plus "all" when there are
   // two or more) — an agentgateway-only graph never advertises an empty kagent view.
@@ -687,11 +760,12 @@
   if(VIEWS.length>1){
     VIEWS.push({id:'all',label:'all'});
     document.getElementById('views').innerHTML='view '+VIEWS.map(function(v){
-      return '<button data-view="'+v.id+'"'+(v.id===STATE.view?' class="on"':'')+'>'+esc(v.label)+'</button>';
+      return '<button data-view="'+v.id+'"'+(v.id==='all'?'':' title="click to add or remove"')+'>'+esc(v.label)+'</button>';
     }).join('');
     Array.prototype.forEach.call(document.querySelectorAll('#views button'),function(b){
-      b.addEventListener('click',function(){setView(b.getAttribute('data-view'));});
+      b.addEventListener('click',function(){toggleView(b.getAttribute('data-view'));});
     });
+    STATE.views=readViews(D.view); paintViews();
   } else document.getElementById('views').style.display='none';
   if(!SIDES.agentgateway || D.fileMode) document.getElementById('show-dump').style.display='none';
 
@@ -746,7 +820,7 @@
       var changed=false;
       if(n.data('orphan')&&!STATE.unused){document.getElementById('unused').checked=true;STATE.unused=true;changed=true;}
       if(n.data('aux')&&!STATE.aux){document.getElementById('aux').checked=true;STATE.aux=true;changed=true;}
-      if(STATE.view!=='all'&&sidesOf(n).indexOf(STATE.view)<0){setView('all');changed=false;}
+      if(!inView(n)){setView(STATE.views.concat(sidesOf(n)[0]).join(','));changed=false;}
       if(changed) applyVisibility();
       if(terms().length&&!n.visible()&&!REP[id]){STATE.filter='';FI.value='';applyVisibility();changed=true;}
       if(REP[id]){APART[id]=true;applyVisibility();changed=true;}
@@ -761,7 +835,7 @@
   window.addEventListener('mousemove',function(e){
     if(!dragging)return;
     var w=Math.max(300,Math.min(window.innerWidth-e.clientX-3, window.innerWidth*0.88));
-    sidep.style.flexBasis=w+'px'; cy.resize();
+    sidep.style.flexBasis=w+'px'; cy.resize(); fitLegend();
   });
   window.addEventListener('mouseup',function(){if(dragging){dragging=false;grip.classList.remove('drag');document.body.style.userSelect='';cy.resize();}});
 })();

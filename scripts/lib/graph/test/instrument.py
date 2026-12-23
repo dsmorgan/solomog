@@ -9,6 +9,7 @@ t = t.replace(hook, r"""
     try{
       if(%s){document.getElementById('unused').click();}
       if('%s') setView('%s');
+      %s
       if('%s') setFilter('%s');
       if('%s'){location.hash='#'+encodeURIComponent('%s');pickFromHash();}
       out.detail=document.getElementById('detail').innerText;
@@ -20,7 +21,7 @@ t = t.replace(hook, r"""
       out.path=cy.nodes(':visible').not('.faded').map(function(n){return n.id();}).sort();
       out.pathEdges=cy.edges('.path').map(function(e){return e.source().id()+' > '+e.target().id()+' '+relOf(e);}).sort();
       out.bowed=cy.edges('.bow').filter(':visible').map(function(e){return e.source().id()+' > '+e.target().id();});
-      out.crowded=CROWDED;
+      out.crowded=CROWDED; out.labelsCollide=labelsCollide(cy.nodes(':visible')); out.on=Array.prototype.map.call(document.querySelectorAll('#views .on'),function(b){return b.innerText;}).join(' ');
       // edges whose drawn curve crosses a node that isn't one of their ends
       out.through=cy.edges(':visible').filter(function(e){
         var a=e.source().position(), b=e.target().position(), hit=false;
@@ -30,5 +31,5 @@ t = t.replace(hook, r"""
     }catch(e){out.error=String(e);}
     var p=document.createElement('pre');p.id='state';p.textContent=JSON.stringify(out);document.body.appendChild(p);
   })();
-""" % ("true" if os.environ.get("UNUSED") == "true" else "false", *[os.environ.get(k, "") for k in ("VIEW", "FILTER_TEXT", "PICK") for _ in (0, 1)]) + hook)
+""" % ("true" if os.environ.get("UNUSED") == "true" else "false", *[os.environ.get("VIEW", "")] * 2, os.environ.get("RUN_JS", ""), *[os.environ.get(k, "") for k in ("FILTER_TEXT", "PICK") for _ in (0, 1)]) + hook)
 sys.stdout.write(t)

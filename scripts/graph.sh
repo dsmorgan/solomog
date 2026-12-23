@@ -39,6 +39,8 @@ set -euo pipefail
 #                 opening the self-contained file. localhost gives native clipboard copy.
 #   FILTER        show only matching namespaces or solomog bundles, and what their traffic passes
 #                 through. Comma-separated; each term matches part of a name. The page can change it.
+#   VIEW          products to start with, comma-separated: agentgateway, kagent, kgateway, gloo-edge,
+#                 istio (default all). The page can change it.
 #   OUT           output HTML path (default .solomog/graph/<cluster>-<ts>.html)
 #   PORT          serve port, SERVE=true only (default: an ephemeral free port)
 #   DUMP          true|false (default true) — port-forward each gateway pod's admin :15000
@@ -58,6 +60,7 @@ REQUESTED_VERSION="${VERSION:-}"
 STATUS_FLAG="${STATUS:-}"
 INPUT="${INPUT:-}"
 FILTER="${FILTER:-}"
+VIEW="${VIEW:-}"
 FILE_MODE=false
 HONOR_STATUS=true
 if [ -n "$INPUT" ]; then
@@ -597,6 +600,15 @@ if [ -n "$FILTER" ]; then
     echo "      bundles: $(_json "$DATA" | jq -r '[.elements[].data.bundle|values]|unique|if length==0 then "(none)" else join(" ") end')" >&2
     DATA="$(_json "$DATA" | jq -c '.filter=""')"
   else echo "    filter '${FILTER}': ${hits} node(s) match, shown with everything on their path"; fi
+fi
+
+if [ -n "$VIEW" ]; then
+  # Substrate shares the kagent view.
+  views="$(_json "$DATA" | jq -r '[.elements[].data | select(.source|not) | (.products // [.product])[] | values | if . == "substrate" then "kagent" else . end] | unique | join(",")')"
+  VIEW="$(printf '%s' "$VIEW" | tr '[:upper:]' '[:lower:]' | sed 's/ *, */,/g; s/^ *//; s/ *$//; s/ /-/g')"
+  bad="$(jq -rn --arg v "$VIEW" --arg has "$views" '($v|split(",")|map(select(. != "" and . != "all"))) - ($has|split(",")) | join(", ")')"
+  [ -n "$bad" ] && echo "    warn: VIEW: nothing here for '${bad}'. Views on this graph: ${views}" >&2
+  DATA="$(_json "$DATA" | jq -c --arg v "$VIEW" '.view=$v')"
 fi
 
 # Build a compact dump payload for the HTML (per-gateway dumps + summary counts).

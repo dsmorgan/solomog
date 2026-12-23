@@ -112,6 +112,73 @@ assert_eq "a route's path has the mesh and namespace policies" "$(has p-meshrout
 assert_eq "a mesh policy's path has the Gateway and route" "$(has p-meshpol gateway:is/igw path)$(has p-meshpol $R:app/r path)" truetrue
 assert_eq "a filter that matches only unused config shows it" "$(jq -r '[.nodes[]|select(.id|test("lonely"))]|length' "$TEST_TMP/p-hidden")" 1
 
+echo "==> combined views"
+# One route per product to the same Service, plus an Istio policy for that Service's namespace.
+cat "$FIX/shared.yaml" > "$TEST_TMP/views.yaml"
+cat >> "$TEST_TMP/views.yaml" <<'Y'
+---
+apiVersion: gateway.solo.io/v1
+kind: Gateway
+metadata: {name: gateway-proxy, namespace: gloo-system}
+spec: {bindPort: 8080, httpGateway: {}, proxyNames: [gateway-proxy]}
+---
+apiVersion: gateway.solo.io/v1
+kind: VirtualService
+metadata: {name: old, namespace: gloo-system}
+spec: {virtualHost: {domains: ["*"], routes: [{matchers: [{prefix: /}], routeAction: {single: {kube: {ref: {name: api, namespace: back}, port: 80}}}}]}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rate-limit, namespace: gloo-system, labels: {gloo: rate-limit}}
+spec: {selector: {matchLabels: {gloo: rate-limit}}, template: {metadata: {labels: {gloo: rate-limit}}, spec: {containers: [{name: rate-limit, image: "rate-limit:1", env: [{name: REDIS_URL, value: "redis:6379"}]}]}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: gloo-system, labels: {gloo: redis}}
+spec: {selector: {matchLabels: {gloo: redis}}, template: {metadata: {labels: {gloo: redis}}, spec: {containers: [{name: redis, image: "redis:8"}]}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: gloo-system}
+spec: {selector: {gloo: redis}, ports: [{port: 6379}]}
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: strict, namespace: back}
+spec: {mtls: {mode: STRICT}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: istiod, namespace: istio-system, labels: {app: istiod}}
+spec: {selector: {matchLabels: {app: istiod}}, template: {metadata: {labels: {app: istiod}}, spec: {containers: [{name: discovery, image: "docker.io/istio/pilot:1.28.10"}]}}}
+Y
+render INPUT="$TEST_TMP/views.yaml" VIEW="Gloo Edge, kgateway"
+V="$OUT_HTML"
+assert_eq "VIEW takes names as the page shows them" "$(q .view)" "gloo-edge,kgateway"
+assert_not_contains "and doesn't warn" "$OUT_LOG" "warn: VIEW"
+assert_eq "rate limiter → the Redis it names" "$(en deploy:gloo-system/rate-limit deploy:gloo-system/redis REDIS_URL)" 1
+render INPUT="$TEST_TMP/views.yaml" VIEW=kgateway,nope
+assert_contains "an unknown view is reported" "$OUT_LOG" "nothing here for 'nope'. Views on this graph: gloo-edge,istio,kgateway"
+click() { printf "document.querySelector('[data-view=\"%s\"]').click();" "$@"; }
+page_state "$V" > "$TEST_TMP/v-two" &
+RUN_JS="$(click all kgateway)" page_state "$V" > "$TEST_TMP/v-one" &
+RUN_JS="$(click all kgateway istio)" page_state "$V" > "$TEST_TMP/v-add" &
+RUN_JS="$(click kgateway gloo-edge)" page_state "$V" > "$TEST_TMP/v-none" & wait
+RUN_JS="$(click istio)" page_state "$V" > "$TEST_TMP/v-every" &
+PICK=$S:back/api page_state "$V" > "$TEST_TMP/v-api" &
+page_state "$V" all true > "$TEST_TMP/v-all" & wait
+on() { jq -r '.on + (.error // "")' "$TEST_TMP/$1"; }
+assert_eq "VIEW starts with both" "$(on v-two)" "Gloo Edge kgateway"
+assert_eq "and hides the third" "$(has v-two gateway:edge/kgw)$(has v-two virtualservices.gateway.solo.io:gloo-system/old)$(has v-two $R:front/mesh)" truetruefalse
+assert_eq "from all, a click narrows to one" "$(on v-one)" kgateway
+assert_eq "the next click adds one" "$(on v-add)" "kgateway Istio"
+assert_eq "removing the last goes back to all" "$(on v-none)" all
+assert_eq "so does adding every one" "$(on v-every)" all
+assert_eq "what both use sits under both" "$(jq '[.nodes[]|select(.id=="backend:service:back/api")|.y][0] > ([.nodes[]|select(.id|test("route|virtualservice"))|.y]|max)' "$TEST_TMP/v-two")" true
+assert_contains "a hidden namespace policy is still named" "$(jq -r .detail "$TEST_TMP/v-api")" "Istio: PeerAuthentication strict (STRICT, namespace back)"
+assert_contains "and said to be hidden" "$(jq -r .detail "$TEST_TMP/v-api")" "hidden in this view"
+assert_eq "node labels don't run into each other" "$(jq -r '.labelsCollide' "$TEST_TMP/v-all")" false
+
 echo "==> edges and labels"
 page_state "$DLG" kgateway > "$TEST_TMP/k" 
 assert_eq "no label is hidden on a small graph" "$(jq .crowded "$TEST_TMP/k")" 0

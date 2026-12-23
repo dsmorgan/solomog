@@ -283,7 +283,12 @@ $snap[0] as $snap
 | [ $svcs[] | select($svcrefs[oid]) | . as $s | $deps[]
     | select(.metadata.namespace == $s.metadata.namespace and (.spec.template.metadata.labels | matches_labels($s.spec.selector)))
     | edge($s|oid; oid; "selects"; "Deployment") ] as $server
-| ($refs + $proxyedges + $server) as $edges
+# The rate limiter keeps its counters in the Redis its REDIS_URL names, when that runs here.
+| [ $deps[] | . as $d | .metadata.namespace as $ns | .spec.template.spec.containers[]?.env[]? | select(.name == "REDIS_URL") | .value // "" | split(":")[0] | split(".")[0] as $host
+    | $svcs[] | select(.metadata.namespace == $ns and .metadata.name == $host) | . as $s
+    | $deps[] | select(.metadata.namespace == $ns and (.spec.template.metadata.labels | matches_labels($s.spec.selector)))
+    | edge($d|oid; oid; "REDIS_URL"; "Deployment") ] as $redis
+| ($refs + $proxyedges + $server + $redis) as $edges
 
 # ── Roots and what they reach, by the page's rules ──
 # The Gateways that a gloo reads. In files without a gloo, nothing leads to the Settings.
