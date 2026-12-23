@@ -1,0 +1,84 @@
+# The kgateway shape of 30-gloo-edge.yaml:
+#   VirtualService (host)            → parent HTTPRoute with a hostname
+#   delegateAction.selector.labels   → backendRef {group: delegation.kgateway.dev, kind: label}
+#   selector.namespaces ["*"]        → namespace: all
+#   RouteTable                       → child HTTPRoute with label delegation.kgateway.dev/label
+#                                      and no parentRefs or hostnames
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: dlg, namespace: dlg-gw, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec:
+  gatewayClassName: enterprise-kgateway
+  listeners: [{name: http, protocol: HTTP, port: 8080, allowedRoutes: {namespaces: {from: Same}}}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: inf-global, namespace: dlg-shared, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation, delegation.kgateway.dev/label: inf-global}}
+spec:
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /anything/shared/info}}]
+      filters: [{type: RequestHeaderModifier, requestHeaderModifier: {set: [{name: X-Dlg-Route, value: inf-global}]}}]
+      backendRefs: [{name: backend, port: 80}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: tenant-a, namespace: dlg-gw, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec:
+  parentRefs: [{name: dlg}]
+  hostnames: [tenant-a.dlg.test]
+  rules:
+    - name: app
+      matches: [{path: {type: PathPrefix, value: /anything/app}}]
+      backendRefs: [{group: delegation.kgateway.dev, kind: label, name: tenant-a, namespace: all}]
+    - matches: [{path: {type: PathPrefix, value: /anything/shared}}]
+      backendRefs: [{group: delegation.kgateway.dev, kind: label, name: inf-global, namespace: all}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: tenant-a, namespace: dlg-tenant-a, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation, delegation.kgateway.dev/label: tenant-a}}
+spec:
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /anything/app/v1}}]
+      filters: [{type: RequestHeaderModifier, requestHeaderModifier: {set: [{name: X-Dlg-Route, value: tenant-a}]}}]
+      backendRefs: [{name: backend, namespace: dlg-shared, port: 80}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: tenant-b, namespace: dlg-gw, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec:
+  parentRefs: [{name: dlg}]
+  hostnames: [tenant-b.dlg.test]
+  rules:
+    - name: app
+      matches: [{path: {type: PathPrefix, value: /anything/app}}]
+      backendRefs: [{group: delegation.kgateway.dev, kind: label, name: tenant-b, namespace: all}]
+    - matches: [{path: {type: PathPrefix, value: /anything/shared}}]
+      backendRefs: [{group: delegation.kgateway.dev, kind: label, name: inf-global, namespace: all}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: tenant-b, namespace: dlg-tenant-b, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation, delegation.kgateway.dev/label: tenant-b}}
+spec:
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /anything/app/v1}}]
+      filters: [{type: RequestHeaderModifier, requestHeaderModifier: {set: [{name: X-Dlg-Route, value: tenant-b}]}}]
+      backendRefs: [{name: backend, namespace: dlg-shared, port: 80}]
+---
+# The parents' policy. Children inherit it; a child's own policy wins field by field (the default).
+# sectionName limits it to the rule named app. Without it, the policy covers every rule of the
+# parent, so inf-global would inherit the timeout too, which Gloo Edge's per-route options don't do.
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata: {name: parent-timeout, namespace: dlg-gw, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: tenant-a, sectionName: app}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: tenant-b, sectionName: app}
+  timeouts: {request: 7s}
+---
+apiVersion: enterprisekgateway.solo.io/v1alpha1
+kind: EnterpriseKgatewayTrafficPolicy
+metadata: {name: tenant-b-timeout, namespace: dlg-tenant-b, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: tenant-b}]
+  timeouts: {request: 3s}

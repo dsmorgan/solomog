@@ -1,0 +1,59 @@
+# go-httpbin: /anything/* echoes the request headers, so tests can see which child route matched
+# (X-Dlg-Route) and which policy won (X-Dlg-Policy, X-Envoy-Expected-Rq-Timeout-Ms).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: dlg-shared
+  labels: {app: backend, solomog.io/bundle: gloo-edge-kgateway-delegation}
+spec:
+  selector: {matchLabels: {app: backend}}
+  template:
+    metadata: {labels: {app: backend}}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:v2.15.0
+          ports: [{containerPort: 8080}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: dlg-shared
+  labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}
+spec:
+  selector: {app: backend}
+  ports: [{name: http, port: 80, targetPort: 8080}]
+---
+# Delegation to a child HTTPRoute in another namespace needs no grant. The child's own backendRef
+# to a Service in another namespace does.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: tenants
+  namespace: dlg-shared
+  labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}
+spec:
+  from:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: dlg-tenant-a}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: dlg-tenant-b}
+  to: [{group: "", kind: Service, name: backend}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client
+  namespace: dlg-client
+  labels: {app: client, solomog.io/bundle: gloo-edge-kgateway-delegation}
+spec:
+  selector: {matchLabels: {app: client}}
+  template:
+    metadata: {labels: {app: client}}
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.11.1
+          command: ["sleep", "infinity"]
+          resources: {requests: {cpu: 10m, memory: 16Mi}}

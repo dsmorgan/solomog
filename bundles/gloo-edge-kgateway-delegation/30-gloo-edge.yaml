@@ -1,0 +1,62 @@
+# The Gloo Edge shape: one VirtualService per tenant host. Each delegates its own prefix to the
+# tenant's RouteTable and a shared prefix to one RouteTable, inf-global, picked by label across
+# all namespaces. 40-kgateway.yaml is the same routing on kgateway.
+apiVersion: gloo.solo.io/v1
+kind: Upstream
+metadata: {name: backend, namespace: dlg-shared, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec: {kube: {serviceName: backend, serviceNamespace: dlg-shared, servicePort: 80}}
+---
+apiVersion: gateway.solo.io/v1
+kind: RouteTable
+metadata: {name: inf-global, namespace: dlg-shared, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation, dlg/table: inf-global}}
+spec:
+  routes:
+    - matchers: [{prefix: /anything/shared/info}]
+      routeAction: {single: {upstream: {name: backend, namespace: dlg-shared}}}
+      options: {headerManipulation: {requestHeadersToAdd: [{header: {key: X-Dlg-Route, value: inf-global}}]}}
+---
+apiVersion: gateway.solo.io/v1
+kind: VirtualService
+metadata: {name: tenant-a, namespace: dlg-gw, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec:
+  virtualHost:
+    domains: [tenant-a.dlg.test]
+    routes:
+      # The timeout is the parent's policy: tenant A inherits it, tenant B's child overrides it.
+      - matchers: [{prefix: /anything/app}]
+        delegateAction: {selector: {labels: {dlg/table: tenant-a}, namespaces: ["*"]}}
+        options: {timeout: 7s}
+      - matchers: [{prefix: /anything/shared}]
+        delegateAction: {selector: {labels: {dlg/table: inf-global}, namespaces: ["*"]}}
+---
+apiVersion: gateway.solo.io/v1
+kind: RouteTable
+metadata: {name: tenant-a, namespace: dlg-tenant-a, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation, dlg/table: tenant-a}}
+spec:
+  routes:
+    - matchers: [{prefix: /anything/app/v1}]
+      routeAction: {single: {upstream: {name: backend, namespace: dlg-shared}}}
+      options: {headerManipulation: {requestHeadersToAdd: [{header: {key: X-Dlg-Route, value: tenant-a}}]}}
+---
+apiVersion: gateway.solo.io/v1
+kind: VirtualService
+metadata: {name: tenant-b, namespace: dlg-gw, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+spec:
+  virtualHost:
+    domains: [tenant-b.dlg.test]
+    routes:
+      # The timeout is the parent's policy: tenant A inherits it, tenant B's child overrides it.
+      - matchers: [{prefix: /anything/app}]
+        delegateAction: {selector: {labels: {dlg/table: tenant-b}, namespaces: ["*"]}}
+        options: {timeout: 7s}
+      - matchers: [{prefix: /anything/shared}]
+        delegateAction: {selector: {labels: {dlg/table: inf-global}, namespaces: ["*"]}}
+---
+apiVersion: gateway.solo.io/v1
+kind: RouteTable
+metadata: {name: tenant-b, namespace: dlg-tenant-b, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation, dlg/table: tenant-b}}
+spec:
+  routes:
+    - matchers: [{prefix: /anything/app/v1}]
+      routeAction: {single: {upstream: {name: backend, namespace: dlg-shared}}}
+      options: {headerManipulation: {requestHeadersToAdd: [{header: {key: X-Dlg-Route, value: tenant-b}}]}, timeout: 3s}

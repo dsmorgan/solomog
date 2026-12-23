@@ -1,0 +1,23 @@
+# dlg-gw:        the platform team: kgateway Gateway, one parent route or VirtualService per tenant.
+# dlg-shared:    the shared child both products delegate every tenant to (inf-global), the backend.
+# dlg-tenant-*:  each tenant's own child routes.
+# dlg-client:    a curl pod.
+apiVersion: v1
+kind: Namespace
+metadata: {name: dlg-gw, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: dlg-shared, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: dlg-tenant-a, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: dlg-tenant-b, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: dlg-client, labels: {solomog.io/bundle: gloo-edge-kgateway-delegation}}
