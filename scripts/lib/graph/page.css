@@ -44,3 +44,6 @@
   #controls button{background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:12px}
   #views{display:flex;gap:4px;align-items:center;padding-right:10px;border-right:1px solid var(--line)}
   #views button{color:var(--dim)} #views button.on{color:#0b0f18;background:var(--accent);border-color:var(--accent)}
+  #filterbox{display:flex;gap:4px;align-items:center} #filter{background:#0b0f18;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px}
+  #controls #filter-clear{padding:3px 7px;color:var(--dim)}
+  .members{margin-top:10px;max-height:60vh;overflow:auto} .members a{display:block;color:var(--accent);text-decoration:none;font-size:12px;padding:2px 0;word-break:break-all}

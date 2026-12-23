@@ -9,6 +9,8 @@ include "common";
 $snap[0] as $snap | $own[0] as $own
 | ($snap | group_by(._rtype) | map({key:.[0]._rtype, value:.}) | from_entries) as $by
 | def of($t): $by[$t] // [];
+  # Deployments and DaemonSets, which run the same way as far as a selector is concerned.
+  def runs: of("deployments.apps") + of("daemonsets.apps"); def is_run: .kind == "Deployment" or .kind == "DaemonSet";
   def ns: .metadata.namespace // "";
   def key: ns + "/" + .metadata.name;
   def by_ns: group_by(ns) | map({key:(.[0]|ns), value:.}) | from_entries;
@@ -19,7 +21,7 @@ $snap[0] as $snap | $own[0] as $own
   def SE: "serviceentries.networking.istio.io";
   def GWNAME: "gateway.networking.k8s.io/gateway-name";
 
-  [of("deployments.apps")[] | select(.metadata.labels.app == "istiod" or (.metadata.name | test("^istiod(-|$)")))] as $istiods
+  [runs[] | select(.metadata.labels.app == "istiod" or (.metadata.name | test("^istiod(-|$)")))] as $istiods
 | (($istiods|length) == 0) as $rootless
 # The root namespace is a mesh setting in a ConfigMap, which graph doesn't read. It defaults to istiod's.
 | ($istiods[0] | if . then ns else "istio-system" end) as $rootns
@@ -42,15 +44,16 @@ $snap[0] as $snap | $own[0] as $own
   def host_kind: if startswith("backend:service:") then "Service" else "ServiceEntry" end;
   ([$ses[] | {key:oid, value:true}] + [$svcs[] | {key:oid, value:true}] | from_entries) as $hostExists
 
-# ── Workloads. A policy or Gateway selector matches pod labels. Its workload is the Deployment, or
-# one pod for each other owner (StatefulSet, DaemonSet), so a big DaemonSet stays one node.
-| (of("deployments.apps") | by_ns) as $depsNs | (of("pods") | by_ns) as $podsNs
-| def plabels: if .kind == "Deployment" then .spec.template.metadata.labels elif .kind == "WorkloadEntry" then .spec.labels
+# ── Workloads. A policy or Gateway selector matches pod labels. Its workload is the Deployment or
+# DaemonSet, or one pod for each other owner, such as a StatefulSet.
+| (runs | by_ns) as $depsNs | (of("pods") | by_ns) as $podsNs
+| def plabels: if is_run then .spec.template.metadata.labels elif .kind == "WorkloadEntry" then .spec.labels
     elif .kind == "WorkloadGroup" then .spec.metadata.labels else .metadata.labels end;
   def matching($sel; $ns):   # $ns null is every namespace
-    [(if $ns == null then of("deployments.apps") else $depsNs[$ns] // [] end)[] | select(plabels | matches_labels($sel))] as $d
+    [(if $ns == null then runs else $depsNs[$ns] // [] end)[] | select(plabels | matches_labels($sel))] as $d
     | [(if $ns == null then of("pods") else $podsNs[$ns] // [] end)[] | select(plabels | matches_labels($sel))
-       | select(($d|length) == 0 or (.metadata.ownerReferences[0].kind // "") != "ReplicaSet")] as $p
+       | . as $pod | (.metadata.ownerReferences[0] // {}) as $own1
+       | select(($d|length) == 0 or ($own1.kind != "ReplicaSet" and (any($d[]; .kind == "DaemonSet" and .metadata.name == $own1.name and ns == ($pod|ns)) | not)))] as $p
     | $d + ($p | group_by([ns, .metadata.ownerReferences[0].name // .metadata.name]) | map(.[0] + {_pods:length}));
   def sel_text: to_entries | map(.key + "=" + (.value|tostring)) | join(",");
   # What a selector that matches nothing points at: a ghost named after the selector.
@@ -69,7 +72,7 @@ $snap[0] as $snap | $own[0] as $own
      else .w[] | edge($x.g|oid; oid; "selector"; .kind) end] as $gwEdges
 | [$kgws[] | . as $g | {g:$g, w:matching({(GWNAME):$g.metadata.name}; ns)}] as $kgwSel
 | ([$gwSel[].w[], $kgwSel[].w[]] | unique_by(oid)) as $gwWork
-| [$gwWork[] | select(.kind == "Deployment") | . as $d | ($podsNs[ns] // [])[] | select(.metadata.labels | matches_labels($d.spec.selector.matchLabels)) | {d:$d, p:.}] as $gwPods
+| [$gwWork[] | select(is_run) | . as $d | ($podsNs[ns] // [])[] | select(.metadata.labels | matches_labels($d.spec.selector.matchLabels)) | {d:$d, p:.}] as $gwPods
 
 # ── Gateway API routes and listener sets ──
 | [of(LSET)[] | select($own.gateways[(.spec.parentRef.namespace // ns) + "/" + (.spec.parentRef.name // "")] == "istio")] as $lsets
@@ -91,12 +94,20 @@ $snap[0] as $snap | $own[0] as $own
   + [$lsets[] | . as $l | up_edge(oid; rid(GWAPI; $l.spec.parentRef.namespace // ns; $l.spec.parentRef.name); "parentRef"; "Gateway")]
   | count_edges as $routeEdges
 
+# ── ReferenceGrants that Gateway API routes and Gateways need ──
+| def cross_refs: . as $r | ns as $ns
+    | if .kind == "Gateway" then cert_refs
+      else .spec.rules[]? | (.backendRefs[]?, (.filters[]?.requestMirror.backendRef? | values)) | select((.kind // "Service") != "Hostname")
+        | {kind:(.kind // "Service"), group:(.group // ""), ns:(.namespace // $ns), name, id:backend_id($ns)} end;
+  grants_for("istio"; [($kgws[], $routes[]) | crossing(cross_refs)]; $snap; $own) as $allGrants
+| [$allGrants[] | select(._ours or ._named)] as $grants
+
 # ── Waypoints. Services, ServiceEntries, and pods name theirs in a label. A namespace can too, but graph
 # doesn't read namespaces, so the panel says so.
-| def waypoint: . as $o | (if .kind == "Deployment" then plabels else .metadata.labels end) // {}
+| def waypoint: . as $o | (if is_run then plabels else .metadata.labels end) // {}
     | .["istio.io/use-waypoint"] as $w | select($w and $w != "none") | (.["istio.io/use-waypoint-namespace"] // ($o|ns)) as $n
     | select(($own.gateways[$n + "/" + $w] // "istio") == "istio") | {o:$o, id:rid(GWAPI; $n; $w)};
-  [($svcs[], $ses[], of("deployments.apps")[]) | waypoint] as $wp
+  [($svcs[], $ses[], runs[]) | waypoint] as $wp
 | [$wp[] | up_edge(.o|oid; .id; "use-waypoint"; "Gateway")] as $wpEdges
 
 # ── DestinationRules. Istio uses the ones in the caller's namespace, else the Service's, else the
@@ -156,7 +167,7 @@ $snap[0] as $snap | $own[0] as $own
 
 # ── Workloads that something points at, placed under the Services already in the picture that select
 # them. One with no such Service goes under istiod, which configures its proxy.
-  ([$pols[].w // [] | .[]] + [$wp[].o | select(.kind == "Deployment")] | unique_by(oid)
+  ([$pols[].w // [] | .[]] + [$wp[].o | select(is_run)] | unique_by(oid)
     | . - $gwWork | map(select(oid as $id | any($gwWork[]; oid == $id) | not))) as $work
 | (of("workloadentries.networking.istio.io") + of("workloadgroups.networking.istio.io")) as $vms
 | ([$routeEdges[], $wpEdges[], $destEdges[], $hostEdges[], $polEdges[] | .data | .source, .target | select(startswith("backend:service:")) | ltrimstr("backend:service:")]
@@ -215,10 +226,10 @@ $snap[0] as $snap | $own[0] as $own
       + ([(if .timeout then "timeout " + .timeout else empty end), (if .retries then "retries " + (.retries.attempts|tostring) else empty end), (if .fault then "fault injection" else empty end)]
          | if length > 0 then " (" + join(", ") + ")" else "" end);
   def traffic: to_entries | map(if .key == "tls" then "tls " + (.value.mode // "") elif .key == "loadBalancer" then "loadBalancer " + (.value.simple // "custom") else .key end) | join(", ");
-  def work_detail: if .kind == "Deployment" then {ready:ready_text, labels:(plabels|sel_text)}
+  def work_detail: if is_run then {ready:ready_text, labels:(plabels|sel_text)}
     else {phase:.status.phase, owner:((.metadata.ownerReferences[0] // {}) | [.kind, .name] | map(values) | join("/")),
           "pods selected":(._pods // 1 | tostring)} end;
-  def work_node($role): node({role:$role, status:(if .kind == "Deployment" then deploy_status else pod_status end), detail:work_detail});
+  def work_node($role): node({role:$role, status:(if is_run then deploy_status else pod_status end), detail:work_detail});
   # Pods in the mesh, by namespace. A pod whose only container is the proxy is a gateway, not a sidecar.
   def membership: [of("pods")[] | select(.status.phase != "Succeeded" and .status.phase != "Failed")
       | (if [.spec.containers[]?.name] == ["istio-proxy"] then "gateway" elif any(.spec.containers[]?, .spec.initContainers[]?; .name == "istio-proxy") then "sidecar"
@@ -230,10 +241,11 @@ $snap[0] as $snap | $own[0] as $own
 | [of("gatewayclasses.gateway.networking.k8s.io")[] | select($own.classes[.metadata.name] == "istio")] as $ourClasses
 | [$ourClasses[] | select(.metadata.name as $n | $usedClasses | index($n))] as $classes
 | ([$svcs[] | select(.metadata.labels["istio.io/use-waypoint"])] | length) as $wpCount
-| [ $istiods[], $gws[], $kgws[], $classes[], $lsets[], $routes[], ($vss[]|.o), $drs[], $ses[], $vms[], ($pols[]|.o), $gwWork[], ($gwPods[]|.p), $work[] ] as $drawn
+| [ $istiods[], $gws[], $kgws[], $classes[], $lsets[], $routes[], ($vss[]|.o), $drs[], $ses[], $vms[], ($pols[]|.o), $gwWork[], ($gwPods[]|.p), $work[], ($grants[]|bare_grant) ] as $drawn
 | { edition:(if any($istiods[]; .spec.template.spec.containers[0].image // "" | test("solo")) then "solo" else "community" end),
     version:([$istiods[]|image_tag] | unique | join(", ")),
-    skipped:[$ourClasses[] | select(.metadata.name as $n | $usedClasses | index($n) | not) | "GatewayClass"],
+    skipped:([$ourClasses[] | select(.metadata.name as $n | $usedClasses | index($n) | not) | "GatewayClass"]
+      + [$allGrants[] | select((._ours or ._named) | not) | "ReferenceGrant (for no route or Gateway of Istio's)"]),
     objs:([$drawn[] | {key:oid, value:del(._pods, ._to, ._mesh)}] | from_entries),
     elements:(
       [$istiods[] | node({role:"controlplane", plane:"control", root:true, status:deploy_status,
@@ -285,7 +297,9 @@ $snap[0] as $snap | $own[0] as $own
       + [$gwWork[] | work_node("dataplane")]
       + [$gwPods[] | .p | node({role:"dataplane", plane:"data", status:pod_status, detail:{phase:.status.phase, node:(.spec.nodeName // "-")}})]
       + [$work[] | . as $w | work_node("workload") | .data.root = ($w|root)]
+      + [$grants[] | grant_fields as $f | bare_grant | node($f)]
       # ── Edges ──
+      + [$grants[] | grant_edges]
       + [($gws[], $kgws[]) | from_istiod("manages")]
       + [$kgws[] | edge(oid; rid("gatewayclasses.gateway.networking.k8s.io"; ""; .spec.gatewayClassName); "gatewayClassName"; "GatewayClass")]
       + [$classes[] as $c | $istiods[] | edge($c|oid; oid; "controllerName"; "Deployment")]

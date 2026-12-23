@@ -39,6 +39,7 @@ Output: `{edition, version, elements, objs, skipped}`.
 ### Nodes
 
 Use `node({...})` on the object. Set `role`, `status`, and `detail` (shown as panel rows; values are strings or arrays of strings).
+`status` is `ok`, `warn`, `bad`, or `na`.
 
 | Flag | Effect |
 |---|---|
@@ -65,6 +66,15 @@ and `merge.jq` joins the two halves of the route. Do draw a `parentRef` to a Gat
 Reuse these relation names, because the page styles them: `gatewayClassName`, `controllerName`, `manages`, `pod`, `config`.
 The control-plane chain matches agentgateway: Gateway → GatewayClass → controller Deployment → (`manages`) Gateway.
 
+Direction matters. The page follows it to highlight a node's path, to decide what a filter keeps, and to find unused config.
+It doesn't follow `gatewayClassName`, `controllerName`, `manages`, `extension`, or `permits`, because one controller would connect
+every Gateway to every other.
+
+### ReferenceGrants
+
+Build a `crossing` for each ref that leaves its namespace and pass them all to `grants_for` in `common.jq`. `grant_fields` and
+`grant_edges` draw the result, and name the routes that use each grant.
+
 ### Style
 
 - Top-down trees. No compound boxes.
@@ -75,4 +85,4 @@ The control-plane chain matches agentgateway: Gateway → GatewayClass → contr
 
 - `scripts/test-graph-<id>.sh`, using `lib/graph/test/render.sh`. `scripts/test-graph.sh` finds and runs all of them.
 - Fixtures go in `scripts/testdata/graph/<id>/`. `scripts/graph-capture.sh` makes one from a cluster. Only public bundles; read it before you commit it.
-- `CHROME` checks use `page_state`. Look at the picture too: `lib/graph/test/shot.sh <html> <png> [view]`.
+- `CHROME` checks use `page_state`. Set `PICK=<node id>` to select a node, or `FILTER_TEXT=` to type in the filter. Look at the picture too: `lib/graph/test/shot.sh <html> <png> [view]`.

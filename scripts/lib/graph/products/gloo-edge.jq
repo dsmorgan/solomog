@@ -31,7 +31,7 @@ def reports: [(.status.statuses // {} | to_entries[] | .value + {by:.key}),
     (.status // {} | select(.state != null) | . + {by:(.reportedBy // "")})]
   | map({by, state:(.state | state_name), why:((.reason // .message // "") | oneline), sub:(.subresourceStatuses // {})});
 def edge_status: if honor|not then "na" else [reports[].state]
-  | if any(. == "Rejected" or . == "Warning") then "bad" elif length > 0 and all(. == "Accepted") then "ok" else "na" end end;
+  | if any(. == "Rejected") then "bad" elif any(. == "Warning") then "warn" elif length > 0 and all(. == "Accepted") then "ok" else "na" end end;
 def status_lines: if honor|not then ["(status not evaluated)"] else
   [reports[] | (.state + (if .by == "" then "" else " (" + .by + ")" end) + (if .why == "" then "" else ": " + .why end)),
     # What the generated Proxy reports about this object. Its own state can still be Accepted.
@@ -129,7 +129,7 @@ $snap[0] as $snap
   def ours: (.metadata.labels.gloo // "") != "" and ((.metadata.labels["gateway.networking.k8s.io/gateway-name"] // "") == "");
   ($snap | map({key:oid, value:true}) | from_entries) as $exists
 | all_of("gw") as $gws | all_of("vs") as $vss | all_of("rt") as $rts | all_of("set") as $settings
-| [($by["deployments.apps"] // [])[] | select(ours)] as $deps
+| [($by["deployments.apps"], $by["daemonsets.apps"]) // [] | .[] | select(ours)] as $deps
 | [$deps[] | select(.metadata.labels.gloo == "gloo")] as $gloos
 | [($by["pods"] // [])[] | select(ours)] as $pods
 | ($by["services"] // []) as $svcs
@@ -245,13 +245,13 @@ $snap[0] as $snap
                   | {id:oid, kind:$kind, rel:$f} end ] else [] end) }}] | from_entries) as $gw
 | ([all_of("hgw")[] | {key:oid, value:((.spec.matcher.sslConfig != null) as $s | .spec.httpGateway | pick($s; $installs))}] | from_entries) as $hgw
 
-# ── Proxies: the Deployment that serves a Gateway's proxyNames ──
-# The chart labels it gateway-proxy-id. A proxy that runs as a DaemonSet has only pods here.
+# ── Proxies: the Deployment or DaemonSet that serves a Gateway's proxyNames ──
+# The chart labels it gateway-proxy-id.
 | [$deps[] | select(.metadata.labels.gloo == "gateway-proxy" or .metadata.labels["gateway-proxy-id"])] as $proxies
 | def proxy_name: .metadata.labels["gateway-proxy-id"] // .metadata.name;
   ([$gws[] | oid as $id | select($gw[$id].read) | .metadata.namespace as $ns | $gw[$id].proxies[] as $p
     | ([$proxies[] | select(proxy_name == $p)] | (map(select(.metadata.namespace == $ns)) | none(null)) // .) as $d
-    | if ($d|length) > 0 then $d[] | edge($id; oid; "proxy"; "Deployment")
+    | if ($d|length) > 0 then $d[] | edge($id; oid; "proxy"; .kind)
       else [$pods[] | select(.metadata.labels["gateway-proxy-id"] == $p)] as $loose
         | if ($loose|length) > 0 then $loose[] | edge($id; oid; "pod"; "Pod")
           # Files rarely hold the proxy, so its absence means something only on a cluster.

@@ -25,6 +25,7 @@ def ref_rtype($group; $kind):
     "gateway.networking.k8s.io/GRPCRoute":"grpcroutes.gateway.networking.k8s.io",
     "gateway.networking.k8s.io/TCPRoute":"tcproutes.gateway.networking.k8s.io",
     "gateway.networking.k8s.io/TLSRoute":"tlsroutes.gateway.networking.k8s.io",
+    "gateway.networking.k8s.io/UDPRoute":"udproutes.gateway.networking.k8s.io",
     "gateway.kgateway.dev/DirectResponse":"directresponses.gateway.kgateway.dev",
     "gateway.kgateway.dev/TrafficPolicy":"trafficpolicies.gateway.kgateway.dev",
     "gateway.kgateway.dev/GatewayParameters":"gatewayparameters.gateway.kgateway.dev",
@@ -140,7 +141,7 @@ $snap[0] as $snap | $own[0] as $own
 | [$allExt[] | select($usedClass[lbl("gateway.solo.io/gatewayclass")])] as $ext
 | ($ext | map({key:(lbl("gateway.solo.io/gatewayclass") + " " + (lbl("gateway.solo.io/extension") // "")), value:oid}) | from_entries) as $extAt
 | def proxy_gw: .metadata.namespace + "/" + (lbl("gateway.networking.k8s.io/gateway-name") // "");
-  ([all("deployments.apps") | select($gwAt[proxy_gw])] | map({key:proxy_gw, value:.}) | from_entries) as $proxyAt
+  ([all("deployments.apps", "daemonsets.apps") | select($gwAt[proxy_gw])] | map({key:proxy_gw, value:.}) | from_entries) as $proxyAt
 | [all("pods") | select($gwAt[proxy_gw])] as $pods
 
 # ── Delegation ──
@@ -207,24 +208,9 @@ $snap[0] as $snap | $own[0] as $own
 | ($served | map(select(.target) | {key:.target, value:true}) | from_entries) as $extUsed
 
 # ── ReferenceGrants ──
-# Our cross-namespace refs, each once, by the namespace they point into.
-| def crossing($g; $k): .metadata.namespace as $ns | . as $o
-    | (if $k == "Gateway" then (.spec.listeners[]?.tls.certificateRefs[]? | {kind:(.kind // "Secret"), group:(.group // ""), ns:(.namespace // $ns), name, id:($o|oid)})
-       elif ($k | test("Route$")) then route_backends else (spec_refs | select(.group != null)) end)
-    | select(.ns != $ns) | {fg:$g, fk:$k, fn:$ns, to:{kind, group, ns, name, id}};
-  ([($gws[], $rts[], $ownPols[], all("gatewayextensions.gateway.kgateway.dev"), all("backends.gateway.kgateway.dev"))
-     | crossing(.apiVersion | split("/")[0]; .kind)] | unique | group_by(.to.ns) | map({key:.[0].to.ns, value:.}) | from_entries) as $cross
-# Whose routes and Gateways live in a namespace: "<kind> <ns>" → {true|false}
-| (reduce ($snap[] | if $own.routes[rkey] then [.kind + " " + .metadata.namespace, ($rtAt[rkey] != null)]
-                     elif ._rtype == "gateways.gateway.networking.k8s.io" then ["Gateway " + .metadata.namespace, mine_gw] else empty end) as $x
-    ({}; .[$x[0]][$x[1]|tostring] = true)) as $nsUse
-| [all("referencegrants.gateway.networking.k8s.io") | . as $g
-    | [($cross[.metadata.namespace] // [])[] | . as $c
-        | select(any($g.spec.from[]?; .group == $c.fg and .kind == $c.fk and .namespace == $c.fn)
-             and any($g.spec.to[]?; (.group // "") == $c.to.group and .kind == $c.to.kind and (.name == null or .name == $c.to.name)))] as $used
-    | . + {_used:$used, _ours:(($used | length) > 0
-        # Unused by us: leave it out only when it clearly serves another product.
-        or (any(.spec.from[]?; if .group == gwapi then ($nsUse[.kind + " " + .namespace] // {}) | (.["false"] and (.["true"]|not)) else (.group | test("kgateway") | not) end) | not))}] as $allGrants
+| def our_refs: if .kind == "Gateway" then cert_refs elif (.kind | test("Route$")) then route_backends else (spec_refs | select(.group != null)) end;
+  grants_for(me; [($gws[], $rts[], $ownPols[], all("gatewayextensions.gateway.kgateway.dev"), all("backends.gateway.kgateway.dev")) | crossing(our_refs)]; $snap; $own) as $allGrants
+| [$allGrants[] | ._ours = (._ours or (._foreign|not))] as $allGrants
 | [$allGrants[] | select(._ours)] as $grants
 
 # ── Everything else that is drawn ──
@@ -235,7 +221,7 @@ $snap[0] as $snap | $own[0] as $own
   (reduce ($allClasses[] | . as $c | params_ref | ref("default"; "gateway.kgateway.dev"; "GatewayParameters") | select(.id)
       | [.id, $c.metadata.name + (if $usedClass[$c.metadata.name] then "" else " (no Gateway uses it)" end)]) as $x ({}; .[$x[0]] += [$x[1]])) as $paramClasses
 
-| [$gws[], $rts[], $lsets[], $classes[], $ctl[], $ext[], $pods[], $pols[], ($grants[] | del(._used, ._ours)), $extras[], $params[]] as $drawn
+| [$gws[], $rts[], $lsets[], $classes[], $ctl[], $ext[], $pods[], $pols[], ($grants[] | bare_grant), $extras[], $params[]] as $drawn
 | ($drawn | map({key:oid, value:.}) | from_entries) as $objs
 
 # A parent route and its child often share a name. Add the namespace when a label is ambiguous.
@@ -252,7 +238,7 @@ $snap[0] as $snap | $own[0] as $own
       ($allClasses[] | select($usedClass[.metadata.name] | not) | "GatewayClass (no Gateway uses it)"),
       ($allCtl[] | select($objs[oid] | not) | "Deployment (controller, no Gateway uses it)"),
       ($allExt[] | select($objs[oid] | not) | "Deployment (extension of an unused GatewayClass)"),
-      ($proxyAt[] | "Deployment (gateway proxy, shown on its Gateway)"),
+      ($proxyAt[] | .kind + " (gateway proxy, shown on its Gateway)"),
       ($allTls[] | select(._ours | not) | "BackendTLSPolicy (for another product's routes)"),
       ($allGrants[] | select(._ours | not) | "ReferenceGrant (for another product's routes)"),
       # The pods and Services an install or a Gateway creates. The Deployment or Gateway stands for them.
@@ -355,8 +341,5 @@ $snap[0] as $snap | $own[0] as $own
 
       # ── ReferenceGrants, tied to each cross-namespace target they open. A grant for a Gateway's
       # certificates points at the Gateway, because Secrets are never drawn. ──
-      + [$grants[] | ._used as $u | del(._used, ._ours) | draw({role:"grant", config:true,
-          detail:{from:[.spec.from[]? | .kind + " in " + .namespace], to:[.spec.to[]? | .kind + " " + (.name // "(any)")],
-            "used by":([$u[] | .fk + " in " + .fn + " → " + .to.kind + " " + .to.name] | unique | if . == [] then ["nothing"] else . end)}})]
-      + [$grants[] | . as $g | [._used[].to | select(.id) | {id, kind}] | unique[] | up_edge($g|oid; .id; "permits"; .kind)]
+      + [$grants[] | grant_fields as $f | bare_grant | draw($f)] + [$grants[] | grant_edges]
     ) }

@@ -18,7 +18,7 @@
   var MODELS={}; (D.sides||[]).forEach(function(s){MODELS[s.id]=s;});
   function side(p){return KSIDE[p]?'kagent':MODELS[p]?p:'agentgateway';}
   function sidesOf(n){return (n.data('products')||[n.data('product')]).map(side);}
-  function statColor(s){return s==='ok'?'#3fe08f':s==='bad'?'#ff5f7a':'#4a5578';}
+  function statColor(s){return s==='ok'?'#3fe08f':s==='bad'?'#ff5f7a':s==='warn'?'#ffe45c':'#4a5578';}
   var cy=cytoscape({
     container:document.getElementById('cy'),
     elements:D.elements,
@@ -36,6 +36,12 @@
       {selector:'node.bridge',style:{'opacity':0.55}},
       // unused config (not reachable from any Gateway / Agent) + the anchor it clusters under
       {selector:'node.orphan',style:{'border-color':'#ffb454','border-style':'dashed','border-width':3}},
+      // unused config that a controller also rejected keeps its status color
+      {selector:'node.orphan[status="bad"], node.orphan[status="warn"]',style:{'border-color':function(n){return statColor(n.data('status'));}}},
+      // on the path of what the filter matched, but not a match itself
+      {selector:'node.context',style:{'opacity':0.6}},
+      // one node that stands for many look-alikes
+      {selector:'node[?isGroup]',style:{'border-style':'double','border-width':7,'font-weight':'bold'}},
       {selector:'node[?isUnusedAnchor]',style:{'shape':'round-rectangle','background-color':'#ffb454','background-opacity':0.15,
         'border-color':'#ffb454','border-width':1,'border-style':'dashed','width':18,'height':18,
         'label':'data(label)','color':'#ffb454','font-size':11,'text-valign':'bottom','text-margin-y':4}},
@@ -45,20 +51,28 @@
         'label':'data(rel)','font-size':8,'color':'#8a97b0','text-background-color':'#0f1420','text-background-opacity':1,
         'width':function(e){return 1.5+Math.min(Math.max(Number(e.data('refCount')||1)-1,0),4)*.9;},
         'line-color':'#39435c','target-arrow-color':'#39435c',
-        'target-arrow-shape':'triangle','curve-style':'bezier','arrow-scale':.8}},
+        'target-arrow-shape':'triangle','curve-style':'bezier','arrow-scale':.8,
+        'text-margin-x':function(e){return e.scratch('lx')||0;},'text-margin-y':function(e){return e.scratch('ly')||0;}}},
+      // tidy() bends an edge that would run through a node, and hides a label that has no free spot
+      {selector:'edge.bow',style:{'curve-style':'unbundled-bezier','control-point-weights':0.5,
+        'control-point-distances':function(e){return e.scratch('bow')||0;}}},
+      {selector:'edge.crowded',style:{'text-opacity':0,'text-background-opacity':0}},
       {selector:'edge[rel="manages"]',style:{'line-style':'dashed','line-color':'#c792ea','target-arrow-color':'#c792ea'}},
       {selector:'edge[rel="controllerName"]',style:{'line-style':'dashed','line-color':'#80cbc4','target-arrow-color':'#80cbc4'}},
       {selector:'edge[rel="gatewayClassName"], edge[rel="sandboxClass"]',style:{'line-color':'#80cbc4','target-arrow-color':'#80cbc4'}},
       {selector:'edge[rel="pod"]',style:{'line-style':'dotted'}},
       {selector:'edge[rel="config"]',style:{'line-style':'dotted','line-color':'#c792ea','target-arrow-color':'#c792ea'}},
       // cross-product traffic: kagent → agentgateway route, agentgateway backend → kagent
-      {selector:'edge[?cross]',style:{'line-style':'dashed','line-color':'#ff9e64','target-arrow-color':'#ff9e64','color':'#ff9e64','width':2}}
+      {selector:'edge[?cross]',style:{'line-style':'dashed','line-color':'#ff9e64','target-arrow-color':'#ff9e64','color':'#ff9e64','width':2}},
+      // selection: the path stays, everything else fades
+      {selector:'.faded',style:{'opacity':0.13}},
+      {selector:'edge.path',style:{'width':3,'opacity':1,'text-opacity':1,'text-background-opacity':1,'color':'#e6ebf5','z-index':9}}
     ]),
     layout:{name:'grid'}
   });
 
   // ── visibility: view (product) × unused toggle × aux toggle ──────────────────
-  var STATE={view:'all',unused:false,aux:false};
+  var STATE={view:'all',unused:false,aux:false,filter:D.filter||'',collapse:true};
   var SIDE_IDS=['agentgateway','kagent'].concat((D.sides||[]).map(function(s){return s.id;}));
   var SIDES={};
   cy.nodes().forEach(function(n){ if(n.data('product')) sidesOf(n).forEach(function(s){SIDES[s]=true;}); });
@@ -70,8 +84,10 @@
     return true;
   }
   function applyVisibility(){
+    unhighlight();
+    cy.remove('node[?isGroup]'); REP={};
     cy.batch(function(){
-      cy.nodes().removeClass('bridge');
+      cy.nodes().removeClass('bridge context');
       var shown={};
       cy.nodes().forEach(function(n){
         var inView=STATE.view==='all'||sidesOf(n).indexOf(STATE.view)>=0;
@@ -91,12 +107,230 @@
         var near=n.neighborhood('node');
         if(near.length&&!near.filter(function(m){return shown[m.id()];}).length) delete shown[n.id()];
       });
+      if(terms().length) shown=applyFilter(shown);
+      if(STATE.collapse) shown=groupLookAlikes(shown);
       cy.nodes().forEach(function(n){ if(shown[n.id()]) n.show(); else n.hide(); });
       cy.edges().forEach(function(e){
         if(shown[e.source().id()]&&shown[e.target().id()]) e.show(); else e.hide();
       });
     });
+    document.getElementById('collapse-label').style.display=(STATE.collapse&&!Object.keys(REP).length)?'none':'';
     renderLegend();
+  }
+
+  // ── paths: what a node's traffic passes through ──────────────────────────────
+  // Traffic runs source → target, or target → source on an "up" edge (parentRef, targetRef), where the
+  // source attaches to its target. A path is everything upstream of a node, everything downstream, the
+  // policies attached along the way, and the control plane of its Gateways. Control-plane edges aren't
+  // walked, because one controller would connect every Gateway to every other.
+  var STRUCTURAL={manages:1,pod:1,unused:1,config:1,controllerName:1,gatewayClassName:1};
+  var CHAIN={gatewayClassName:1,controllerName:1,manages:1,extension:1,unused:1,permits:1};
+  function relOf(e){return e.data('relation')||e.data('rel');}
+  function isUp(e){return !!e.data('up')||/^(parentRef|targetRef)/.test(relOf(e));}
+  function pathOf(seeds,ok){
+    var nodes={}, edges={};
+    function walk(from,dir,follow){   // dir 1 is downstream, -1 is upstream
+      var todo=from.slice(), seen={};
+      todo.forEach(function(n){seen[n.id()]=true;nodes[n.id()]=true;});
+      while(todo.length){
+        var n=todo.pop();
+        n.connectedEdges().forEach(function(e){
+          if(CHAIN[relOf(e)]) return;
+          var out=e.source().id()===n.id(), m=out?e.target():e.source();
+          if(!ok(m.id())||(out!==isUp(e))!==(dir===1)||(follow&&!follow(e))) return;
+          edges[e.id()]=true;
+          if(!seen[m.id()]){seen[m.id()]=true;nodes[m.id()]=true;todo.push(m);}
+        });
+      }
+    }
+    function eachNode(f){Object.keys(nodes).forEach(function(id){f(cy.getElementById(id));});}
+    var grants=seeds.filter(function(n){return n.data('role')==='grant';});
+    seeds=seeds.filter(function(n){return n.data('role')!=='grant';});
+    var start=seeds.slice();
+    // A policy affects its targets, so their paths are its path.
+    seeds.forEach(function(n){
+      if(n.data('role')!=='policy') return;
+      n.outgoers('edge').forEach(function(e){if(isUp(e)&&relOf(e)!=='namespace policy'&&ok(e.target().id())&&!STRUCTURAL[relOf(e)]) start.push(e.target());});
+    });
+    walk(start,-1); walk(start,1);
+    eachNode(function(n){
+      n.incomers('edge').forEach(function(e){
+        if(e.source().data('role')!=='policy'||!isUp(e)||relOf(e)==='namespace policy'||!ok(e.source().id())) return;
+        edges[e.id()]=true;
+        walk([e.source()],1,function(x){return !isUp(x);});
+      });
+    });
+    eachNode(function(n){
+      n.incomers('edge').forEach(function(e){if(relOf(e)==='manages'&&ok(e.source().id())){edges[e.id()]=true;nodes[e.source().id()]=true;}});
+      n.outgoers('edge').forEach(function(e){
+        if(relOf(e)!=='gatewayClassName'||!ok(e.target().id())) return;
+        edges[e.id()]=true; nodes[e.target().id()]=true;
+        e.target().outgoers('edge').forEach(function(x){
+          if((relOf(x)==='controllerName'||relOf(x)==='parametersRef')&&ok(x.target().id())){edges[x.id()]=true;nodes[x.target().id()]=true;}
+        });
+      });
+    });
+    // A ReferenceGrant names namespaces. Its path is the routes it allows and their edges to the target.
+    function pairs(g){return (g.data('uses')||[]).map(function(u){return {from:REP[u.from]||u.from,to:REP[u.to]||u.to};});}
+    grants.forEach(function(g){
+      nodes[g.id()]=true;
+      g.outgoers('edge').forEach(function(e){if(ok(e.target().id())){edges[e.id()]=true;nodes[e.target().id()]=true;}});
+      pairs(g).forEach(function(u){
+        if(!ok(u.from)||!ok(u.to)) return;
+        nodes[u.from]=true; nodes[u.to]=true;
+        cy.getElementById(u.from).edgesTo(cy.getElementById(u.to)).forEach(function(e){edges[e.id()]=true;});
+      });
+    });
+    cy.nodes('[role="grant"]').forEach(function(g){
+      if(!ok(g.id())||nodes[g.id()]||!pairs(g).some(function(u){return nodes[u.from]&&nodes[u.to];})) return;
+      nodes[g.id()]=true;
+      g.outgoers('edge').forEach(function(e){if(nodes[e.target().id()]) edges[e.id()]=true;});
+    });
+    return {nodes:nodes,edges:edges};
+  }
+  function unhighlight(){cy.elements('.faded, .path').removeClass('faded path');}
+  function highlight(n){
+    cy.batch(function(){
+      unhighlight();
+      var p=pathOf([n],function(id){return cy.getElementById(id).visible();});
+      n.connectedEdges(':visible').forEach(function(e){p.edges[e.id()]=true;p.nodes[e.source().id()]=true;p.nodes[e.target().id()]=true;});
+      cy.nodes(':visible').forEach(function(m){if(!p.nodes[m.id()]) m.addClass('faded');});
+      cy.edges(':visible').forEach(function(e){e.addClass(p.edges[e.id()]?'path':'faded');});
+    });
+  }
+
+  // ── filter: namespaces and solomog bundles ──
+  function terms(){return STATE.filter.toLowerCase().split(/[,\s]+/).filter(Boolean);}
+  function matches(n){
+    if(n.data('ghost')||n.data('isUnusedAnchor')) return false;
+    var names=[n.data('ns'),n.data('bundle')].filter(Boolean).map(function(x){return x.toLowerCase();});
+    return terms().some(function(t){return names.some(function(x){return x.indexOf(t)>=0;});});
+  }
+  function applyFilter(shown){
+    var seeds=cy.nodes().filter(function(n){return shown[n.id()]&&matches(n);}).toArray();
+    MATCHED=seeds.length;
+    var keep=pathOf(seeds,function(id){return !!shown[id];}).nodes, hit={};
+    seeds.forEach(function(n){hit[n.id()]=true;});
+    cy.nodes('[?isUnusedAnchor]').forEach(function(a){
+      if(shown[a.id()]&&a.outgoers('node').some(function(m){return keep[m.id()];})) keep[a.id()]=true;
+    });
+    Object.keys(keep).forEach(function(id){var n=cy.getElementById(id);if(!hit[id]&&!n.data('isUnusedAnchor')) n.addClass('context');});
+    return keep;
+  }
+  var MATCHED=0;
+
+  // ── groups: many nodes with the same connections become one ──
+  // Nodes start alike when kind and status match, then split until every member of a class has the
+  // same edges to the same classes. A class under the minimum is drawn node by node, and so are the
+  // nodes picked from a group's panel, which can split other classes, so that repeats.
+  var GROUP_MIN=10, REP={}, APART={};
+  function groupLookAlikes(shown){
+    var ids=Object.keys(shown), adj={}, color={}, own={};
+    if(ids.length<GROUP_MIN) return shown;
+    ids.forEach(function(id){
+      var n=cy.getElementById(id);
+      adj[id]=[]; if(APART[id]||n.data('isUnusedAnchor')) own[id]=true;
+    });
+    var es=cy.edges().filter(function(e){return adj[e.source().id()]&&adj[e.target().id()];}).toArray();
+    es.forEach(function(e){
+      var s=e.source().id(), t=e.target().id(), r=relOf(e);
+      adj[s].push(['>'+r+':',t]); adj[t].push(['<'+r+':',s]);
+    });
+    function start(id){
+      if(own[id]) return '='+id;
+      var n=cy.getElementById(id), d=n.data();
+      return [d.styleKey,d.role,d.status,!!d.ghost,!!d.orphan,!!d.root,d.loaded,sidesOf(n).join('+'),n.hasClass('context'),n.hasClass('bridge')].join('|');
+    }
+    function number(f){var seen={}, k=0, next={}; ids.forEach(function(id){var s=f(id); if(!(s in seen)) seen[s]=k++; next[id]=seen[s];}); color=next; return k;}
+    for(var changed=true;changed;){
+      var count=number(start), more=0;
+      while((more=number(function(id){return color[id]+'#'+adj[id].map(function(a){return a[0]+color[a[1]];}).sort().join();}))>count) count=more;
+      var size={}; ids.forEach(function(id){size[color[id]]=(size[color[id]]||0)+1;});
+      changed=false;
+      ids.forEach(function(id){if(!own[id]&&size[color[id]]<GROUP_MIN){own[id]=true;changed=true;}});
+    }
+    var groups={};
+    ids.forEach(function(id){if(!own[id]) (groups[color[id]]=groups[color[id]]||[]).push(id);});
+    var keys=Object.keys(groups); if(!keys.length) return shown;
+    var out={}; ids.forEach(function(id){if(own[id]) out[id]=true;});
+    keys.forEach(function(k,i){
+      var m=groups[k].sort(), d=cy.getElementById(m[0]).data(), id='__group_'+i;
+      m.forEach(function(x){REP[x]=id;}); out[id]=true;
+      var nss={}; m.forEach(function(x){nss[cy.getElementById(x).data('ns')]=true;}); nss=Object.keys(nss);
+      var g=cy.add({group:'nodes',data:{id:id,isGroup:true,members:m,label:d.kind+' ×'+m.length,name:m.length+' look-alikes',kind:d.kind,kindKey:d.kindKey,
+        styleKey:d.styleKey,role:d.role,plane:d.plane,product:d.product,products:d.products,root:d.root,ghost:d.ghost,orphan:d.orphan,status:d.status,
+        ns:nss.length>1?nss.length+' namespaces':nss[0]}});
+      ['orphan','context','bridge'].forEach(function(c){if(cy.getElementById(m[0]).hasClass(c)) g.addClass(c);});
+    });
+    var merged={};
+    es.forEach(function(e){
+      var s=REP[e.source().id()]||e.source().id(), t=REP[e.target().id()]||e.target().id(), r=relOf(e);
+      if(s===t||(s===e.source().id()&&t===e.target().id())) return;
+      var k='__ge_'+s+'>'+t+'>'+r;
+      if(!merged[k]) merged[k]={id:k,source:s,target:t,relation:r,up:isUp(e),cross:e.data('cross'),refCount:0};
+      merged[k].refCount++;
+    });
+    cy.add(Object.keys(merged).map(function(k){var d=merged[k]; d.rel=d.relation==='unused'?'unused':d.relation+(d.refCount>1?' ×'+d.refCount:''); return {group:'edges',data:d};}));
+    return out;
+  }
+
+  // ── after a layout: keep edges off nodes, and labels off each other ──
+  function curveAt(a,b,bow,t){   // the quadratic curve Cytoscape draws for one control point at weight .5
+    var dx=b.x-a.x, dy=b.y-a.y, l=Math.sqrt(dx*dx+dy*dy)||1;
+    var cx=(a.x+b.x)/2-dy/l*bow, cy_=(a.y+b.y)/2+dx/l*bow, u=1-t;
+    return {x:u*u*a.x+2*u*t*cx+t*t*b.x, y:u*u*a.y+2*u*t*cy_+t*t*b.y};
+  }
+  function Boxes(){   // rectangles in a grid, so a lookup doesn't scan the whole page
+    var cells={}, S=120;
+    function each(b,f){for(var i=Math.floor(b.x1/S);i<=Math.floor(b.x2/S);i++)for(var j=Math.floor(b.y1/S);j<=Math.floor(b.y2/S);j++)f(i+','+j);}
+    this.add=function(b){each(b,function(k){(cells[k]=cells[k]||[]).push(b);});};
+    this.cost=function(b,skip){
+      var seen=[], c=0;
+      each(b,function(k){(cells[k]||[]).forEach(function(o){
+        if(seen.indexOf(o)<0&&!(skip&&skip[o.id])&&o.x1<b.x2&&o.x2>b.x1&&o.y1<b.y2&&o.y2>b.y1){seen.push(o);c+=o.cost;}
+      });});
+      return c;
+    };
+  }
+  var CROWDED=0;
+  function tidy(){
+    var es=cy.edges(':visible').toArray(), nodes=new Boxes(), labels=new Boxes(), pairs={};
+    CROWDED=0;
+    if(es.length>3000) return;
+    cy.batch(function(){
+      cy.edges().removeClass('bow crowded');
+      cy.nodes(':visible').forEach(function(n){
+        var p=n.position(), w=n.width()/2+5, h=n.height()/2+5, lines=String(n.data('label')||'').split('\n');
+        var lw=Math.min(120,Math.max.apply(null,lines.map(function(l){return l.length;}))*5.6)/2;
+        nodes.add({id:n.id(),x1:p.x-w,x2:p.x+w,y1:p.y-h,y2:p.y+h,cost:1});
+        nodes.add({id:n.id(),x1:p.x-lw,x2:p.x+lw,y1:p.y+h,y2:p.y+h+12*lines.length,cost:.2});
+      });
+      es.forEach(function(e){var k=[e.source().id(),e.target().id()].sort().join('>');pairs[k]=(pairs[k]||0)+1;});
+      es.forEach(function(e){
+        var a=e.source().position(), b=e.target().position(), s=e.source().id(), t=e.target().id();
+        var len=Math.sqrt((b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y)), skip={}, best=0;
+        skip[s]=skip[t]=true;
+        if(pairs[[s,t].sort().join('>')]===1&&s!==t){
+          var up=b.x>=a.x?-1:1, low=Infinity, step=Math.min(60,30+len*.05), n=Math.min(60,Math.max(8,Math.ceil(len/12)));
+          [0,1,-1,2,-2,3,-3,4,-4].some(function(m){
+            var bow=m*step*2*up, c=0;
+            for(var i=1;i<n;i++){var p=curveAt(a,b,bow,i/n);c+=nodes.cost({x1:p.x-1,x2:p.x+1,y1:p.y-1,y2:p.y+1},skip);}
+            if(c<low-.5||(m===0)){low=c;best=bow;}
+            return low<1;   // a label underneath is acceptable, a node isn't
+          });
+        }
+        e.scratch('bow',best); if(best) e.addClass('bow');
+        var text=String(e.data('rel')||''), w=text.length*4.7/2+2, mid=curveAt(a,b,best,.5), spot=null;
+        [.5,.6,.4,.7,.3,.78,.22].some(function(t){
+          var p=curveAt(a,b,best,t), box={x1:p.x-w,x2:p.x+w,y1:p.y-6,y2:p.y+6,cost:1};
+          if(labels.cost(box)||nodes.cost(box)) return false;
+          labels.add(box); spot=p; return true;
+        });
+        e.scratch('lx',spot?spot.x-mid.x:0); e.scratch('ly',spot?spot.y-mid.y:0);
+        if(!spot&&text&&e.data('rel')!=='unused'){e.addClass('crowded');CROWDED++;}
+      });
+    });
+    cy.style().update();
   }
 
   // Hierarchical layout per product side, then the sides placed left→right. Per-side layout keeps
@@ -106,9 +340,15 @@
     var vis=cy.nodes(':visible');
     var groups;
     if(STATE.view==='all'&&MANY){
-      groups=SIDE_IDS.map(function(s){return vis.filter(function(n){return side(n.data('product'))===s;});});
+      var at={}; vis.forEach(function(n){at[n.id()]=side(n.data('product'));});
+      // A node whose only links lead to another side, such as a ReferenceGrant on a shared Service, sits there.
+      vis.forEach(function(n){
+        var near=n.neighborhood('node').filter(function(m){return at[m.id()];});
+        if(near.length&&!n.data('root')&&!near.some(function(m){return at[m.id()]===at[n.id()];})) at[n.id()]=at[near[0].id()];
+      });
+      groups=SIDE_IDS.map(function(s){return vis.filter(function(n){return at[n.id()]===s;});});
     } else groups=[vis];
-    var x=0;
+    var laid=[];
     groups.forEach(function(nodes){
       if(!nodes.length) return;
       var eles=nodes.union(nodes.edgesWith(nodes).filter(':visible'));
@@ -128,10 +368,22 @@
       }
       eles.layout({name:'breadthfirst',directed:false,roots:roots.length?roots:undefined,
         spacingFactor:1.3,padding:30,avoidOverlap:true,animate:false}).run();
-      var bb=nodes.boundingBox();
-      nodes.shift({x:x-bb.x1,y:-bb.y1});
-      x+=bb.w+220;
+      laid.push({nodes:nodes,bb:nodes.boundingBox()});
     });
+    // Sides go left to right. Three or more can wrap, into the number of columns that zooms in furthest.
+    var GAP=220, cols=laid.length, best=0;
+    function place(c,move){
+      var x=0, y=0, w=0, rowH=0;
+      laid.forEach(function(s,i){
+        if(i&&i%c===0){x=0;y+=rowH+GAP;rowH=0;}
+        if(move) s.nodes.shift({x:x-s.bb.x1,y:y-s.bb.y1});
+        x+=s.bb.w+GAP; w=Math.max(w,x-GAP); rowH=Math.max(rowH,s.bb.h);
+      });
+      return Math.min(cy.width()/w,cy.height()/(y+rowH));
+    }
+    if(laid.length>2) for(var c=laid.length;c>0;c--){var z=place(c);if(z>best*1.15){best=z;cols=c;}}
+    if(laid.length) place(cols,true);
+    tidy(); renderLegend();
     cy.fit(cy.elements(':visible'),40);
   }
 
@@ -223,12 +475,11 @@
     return null;
   }
   function who(n){return esc((n.data('kind')||n.data('role')||'component')+' '+n.data('name'));}
-  var STRUCTURAL={manages:1,pod:1,unused:1,config:1,controllerName:1,gatewayClassName:1};
   function render(n){
     var d=n.data(), det=d.detail||{}, s=d.status||'na';
     var prod=d.product?esc((d.products||[d.product]).join(' + '))+' · ':'';
     var h='<div class="k">'+prod+esc(d.kind)+'</div><div class="name">'+esc(d.name)+'</div>';
-    h+='<span class="badge '+s+'">'+(s==='ok'?'✓ active':s==='bad'?'✗ inactive':'—')+'</span>';
+    h+='<span class="badge '+s+'">'+(s==='ok'?'✓ active':s==='bad'?'✗ inactive':s==='warn'?'⚠ warning':'—')+'</span>';
     var ld=loadedLabel(d.loaded);
     if(ld) h+='<span class="badge '+ld.cls+'">'+ld.text+'</span>';
     if(d.orphan) h+='<div class="hint" style="color:#ffb454;margin-top:6px">⚠ unused — '
@@ -238,7 +489,16 @@
     if(n.hasClass('bridge')) h+='<div class="hint" style="margin-top:6px">shown from the '+esc(side(d.product))+' side because a cross-product edge reaches it — switch to “all” for its full context</div>';
     if(d.loaded==='false' && s==='ok')
       h+='<div class="hint" style="color:#ffb454;margin-top:6px">⚠ CR status is active but this resource is not in the proxy /config_dump</div>';
+    if(d.isGroup){
+      document.getElementById('detail').innerHTML=h+'<div class="hint" style="margin-top:6px">'+d.members.length+' '+esc(d.kind)
+        +' objects with the same status and the same connections. Click one to draw it by itself, with its own path.</div>'
+        +'<table>'+row('namespace',esc(d.ns))+'</table><button id="ungroup">Show all '+d.members.length+'</button><div class="members">'
+        +d.members.map(function(id){var m=cy.getElementById(id).data();return '<a href="#'+encodeURIComponent(id)+'">'+esc((m.ns&&m.ns[0]!=='('?m.ns+'/':'')+m.name)+'</a>';}).join('')+'</div>';
+      document.getElementById('ungroup').onclick=function(){d.members.forEach(function(id){APART[id]=true;});applyVisibility();relayout();};
+      CUR=null; return;
+    }
     h+='<table>'+row('namespace',esc(d.ns||'-'));
+    if(d.bundle) h+=row('bundle',esc(d.bundle));
     if(d.loaded && d.loaded!=='na')
       h+=row('loaded in proxy', d.loaded==='true'?'yes':'no');
     Object.keys(det).forEach(function(k){
@@ -252,9 +512,8 @@
     if(refs.length&&(d.kind!=='Gateway'||MODELS[d.product])){
       var total=0, by=[];
       refs.forEach(function(e){
-        var count=Number(e.data('refCount')||1), rel=e.data('relation')||e.data('rel');
-        total+=count;
-        by.push(who(e.source())+' — '+esc(rel+(count>1?' ×'+count:'')));
+        total+=Number(e.data('refCount')||1);
+        by.push(who(e.source())+' — '+esc(e.data('rel')));
       });
       h+=row('references',esc(total));
       h+=row('referenced by',by.join('<br>'));
@@ -339,11 +598,12 @@
       navigator.clipboard.writeText(t).then(function(){done('copied ✓');},fallback);
     }else fallback();
   };
-  cy.on('tap','node',function(e){ if(e.target.data('isUnusedAnchor'))return; render(e.target); });
+  cy.on('tap','node',function(e){ if(e.target.data('isUnusedAnchor'))return; render(e.target); highlight(e.target); });
+  cy.on('dragfree','node',tidy);
   var EMPTY='<div class="empty">Click a node to inspect it'+((SIDES.agentgateway&&!D.fileMode)?', or open the dump panel.':'.')+'</div>';
   document.getElementById('detail').innerHTML=EMPTY;
-  cy.on('tap',function(e){if(e.target===cy){document.getElementById('detail').innerHTML=EMPTY;}});
-  document.getElementById('show-dump').addEventListener('click',function(){cy.nodes().unselect();renderDump();});
+  cy.on('tap',function(e){if(e.target===cy){unhighlight();document.getElementById('detail').innerHTML=EMPTY;}});
+  document.getElementById('show-dump').addEventListener('click',function(){cy.nodes().unselect();unhighlight();renderDump();});
 
   // legend — only the kinds in the current view, each with its canvas SHAPE + fill colour; then
   // the plane grouping the colours encode; then status as a ring (status is the node BORDER).
@@ -351,11 +611,13 @@
   function sw(shape,color){return '<i class="'+shape+'" style="background:'+color+'"></i>';}
   function ring(color){return '<i class="ring" style="border-color:'+color+'"></i>';}
   function renderLegend(){
-    var present={}, hasCross=false, hasMissing=false;
+    var present={}, hasCross=false, hasMissing=false, hasWarn=false, groups=0;
     cy.nodes(':visible').forEach(function(n){
       if(n.data('isUnusedAnchor')) return;
       present[n.data('styleKey')]=true;
       if(n.data('missing')||n.data('ghost')) hasMissing=true;
+      if(n.data('status')==='warn') hasWarn=true;
+      if(n.data('isGroup')) groups++;
     });
     hasCross=cy.edges('[?cross]').filter(':visible').length>0;
     var kinds=ORDER.filter(function(k){return present[k];});
@@ -366,10 +628,14 @@
       +'<span>'+sw('tag',kcolor('GatewayClass'))+'class</span>'
       +'<br><b style="color:#8a97b0">status (border):</b> '
       +'<span>'+ring('#3fe08f')+'active</span><span>'+ring('#ff5f7a')+'inactive</span>'
+      +(hasWarn?'<span>'+ring('#ffe45c')+'warning</span>':'')
       +'<span><i class="ring dash" style="border-color:#ffb454"></i>unused</span>'
       +(hasMissing?'<span><i class="ring dash" style="border-color:#9fb0d0"></i>'+(D.fileMode?'not in this input':'not in the cluster')+'</span>':'')
       +'<br><b style="color:#8a97b0">edges:</b> ×N + thicker line = repeated use'
-      +(hasCross?' · <span style="color:#ff9e64">- - cross-product traffic</span>':'');
+      +(hasCross?' · <span style="color:#ff9e64">- - cross-product traffic</span>':'')
+      +(CROWDED?' · '+CROWDED+' label(s) hidden for space: click a node to see its own':'')
+      +(groups?'<br><b style="color:#8a97b0">groups:</b> a double border is many look-alikes; click it to list them':'')
+      +(terms().length?'<br><b style="color:#8a97b0">filter:</b> '+(MATCHED?MATCHED+' match; dimmed nodes are on their path':'<span style="color:#ff8098">nothing in this view matches</span>'):'');
     document.getElementById('legend').innerHTML=h;
   }
 
@@ -408,6 +674,25 @@
   // controls
   document.getElementById('unused').addEventListener('change',function(e){STATE.unused=e.target.checked;applyVisibility();relayout();});
   document.getElementById('aux').addEventListener('change',function(e){STATE.aux=e.target.checked;applyVisibility();relayout();});
+  document.getElementById('collapse').addEventListener('change',function(e){STATE.collapse=e.target.checked;APART={};applyVisibility();relayout();});
+  var FI=document.getElementById('filter'), ftimer=null;
+  function setFilter(v){
+    clearTimeout(ftimer); FI.value=v; if(v===STATE.filter) return;
+    STATE.filter=v; applyVisibility(); relayout();
+  }
+  (function(){
+    var names={};
+    cy.nodes().forEach(function(n){
+      if(n.data('ghost')||n.data('isUnusedAnchor')) return;
+      if(n.data('ns')&&n.data('ns')[0]!=='(') names[n.data('ns')]=names[n.data('ns')]||'namespace';
+      if(n.data('bundle')) names[n.data('bundle')]='bundle';
+    });
+    document.getElementById('filter-names').innerHTML=Object.keys(names).sort().map(function(x){return '<option value="'+esc(x)+'">'+names[x]+'</option>';}).join('');
+  })();
+  FI.value=STATE.filter;
+  FI.addEventListener('input',function(){clearTimeout(ftimer);ftimer=setTimeout(function(){setFilter(FI.value);},350);});
+  FI.addEventListener('change',function(){setFilter(FI.value);});
+  document.getElementById('filter-clear').addEventListener('click',function(){setFilter('');});
   document.getElementById('relayout').addEventListener('click',relayout);
   markOrphans();      // flag + cluster config nothing uses
   applyVisibility();  // unused config + aux control-plane services hidden by default
@@ -422,8 +707,11 @@
       if(n.data('orphan')&&!STATE.unused){document.getElementById('unused').checked=true;STATE.unused=true;changed=true;}
       if(n.data('aux')&&!STATE.aux){document.getElementById('aux').checked=true;STATE.aux=true;changed=true;}
       if(STATE.view!=='all'&&sidesOf(n).indexOf(STATE.view)<0){setView('all');changed=false;}
-      if(changed){applyVisibility();relayout();}
-      render(n);n.select();
+      if(changed) applyVisibility();
+      if(terms().length&&!n.visible()&&!REP[id]){STATE.filter='';FI.value='';applyVisibility();changed=true;}
+      if(REP[id]){APART[id]=true;applyVisibility();changed=true;}
+      if(changed) relayout();
+      cy.nodes().unselect(); render(n); n.select(); highlight(n);
     }
   }
   window.addEventListener('hashchange',pickFromHash); pickFromHash();

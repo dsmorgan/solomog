@@ -43,7 +43,7 @@ assert_eq "proxy sidecars" "$(row $DEP/gateway-proxy sidecars)" "extauth | sds |
 assert_eq "Settings to its extauth and rate limit servers" "$(from settings.gloo.solo.io:gloo-system/default 'extauth server') $(from settings.gloo.solo.io:gloo-system/default 'rate limit server')" "gloo-system/extauth-sidecar gloo-system/rate-limit"
 assert_eq "used rate limiter isn't aux, redis is" "$(nf $DEP/rate-limit .aux)$(nf $DEP/redis .aux)" falsetrue
 assert_eq "accepted" "$(nf $VS:dlg-gw/tenant-a .status)" ok
-assert_eq "Warning isn't healthy" "$(nf $UP:gloo-system/extauth .status)" bad
+assert_eq "Warning has its own status" "$(nf $UP:gloo-system/extauth .status)" warn
 assert_contains "Warning shows its reason" "$(row $UP:gloo-system/extauth status)" "references the service 'extauth' which does not exist"
 assert_eq "another workload in the input isn't drawn" "$(nf deploy:edgeopa/edgeopa-client .id)" absent
 assert_eq "repeated names carry the namespace" "$(nf $VS:dlg-gw/tenant-a .label) $(nf $VS:dlg-gw/tenant-b .label)" "dlg-gw/tenant-a tenant-b"
@@ -96,7 +96,7 @@ assert_eq "proxyNames picks the proxy" "$(from $G/tls proxy)" gloo-system/edge-p
 assert_eq "native sidecar counts, an init container doesn't" "$(row $DEP/edge-proxy sidecars)" "sds | istio-proxy"
 assert_eq "extauth Deployment is reached through the Settings" "$(from $SVC:gloo-system/extauth selects)$(nf $DEP/extauth .aux)" gloo-system/extauthfalse
 echo "  -- status"
-assert_eq "Warning" "$(nf $VS:shop/storefront .status) $(row $VS:shop/storefront status)" "bad Warning (gloo-system): warning: route table team-a.missing missing"
+assert_eq "Warning" "$(nf $VS:shop/storefront .status) $(row $VS:shop/storefront status)" "warn Warning (gloo-system): warning: route table team-a.missing missing"
 assert_eq "numeric state, old single form" "$(nf $VS:team-a/api .status) $(row $VS:team-a/api status)" "bad Rejected (gateway): domain conflict"
 assert_eq "numeric state, per namespace" "$(nf $G/by-name .status)" ok
 assert_eq "upper-case state" "$(nf ratelimitconfig:shop/per-user .status)" ok

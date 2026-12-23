@@ -37,6 +37,8 @@ set -euo pipefail
 #   OPEN          true|false (default true) — open the generated HTML in a browser
 #   SERVE         true (default false) — serve on a local port (Enter to stop) instead of just
 #                 opening the self-contained file. localhost gives native clipboard copy.
+#   FILTER        show only matching namespaces or solomog bundles, and what their traffic passes
+#                 through. Comma-separated; each term matches part of a name. The page can change it.
 #   OUT           output HTML path (default .solomog/graph/<cluster>-<ts>.html)
 #   PORT          serve port, SERVE=true only (default: an ephemeral free port)
 #   DUMP          true|false (default true) — port-forward each gateway pod's admin :15000
@@ -55,6 +57,7 @@ CLUSTER="${1:-}"
 REQUESTED_VERSION="${VERSION:-}"
 STATUS_FLAG="${STATUS:-}"
 INPUT="${INPUT:-}"
+FILTER="${FILTER:-}"
 FILE_MODE=false
 HONOR_STATUS=true
 if [ -n "$INPUT" ]; then
@@ -467,10 +470,10 @@ fi
 KAGENT_VERSION="$(printf '%s' "$KDATA" | jq -r '.kagentVersion')"
 KAGENT_EDITION="$(printf '%s' "$KDATA" | jq -r '.kagentEdition')"
 SUBSTRATE_VERSION="$(printf '%s' "$KDATA" | jq -r '.substrateVersion')"
-DATA="$(jq -cn --argjson d "$DATA" --slurpfile k <(_json "$KDATA") \
+DATA="$(jq -cn --slurpfile d <(_json "$DATA") --slurpfile k <(_json "$KDATA") \
   --argjson agw "$HAS_AGW" --argjson kagent "$HAS_KAGENT" --argjson substrate "$HAS_SUBSTRATE" \
   --arg kv "$KAGENT_VERSION" --arg ke "$KAGENT_EDITION" --arg sv "$SUBSTRATE_VERSION" '
-  $d + {elements:($d.elements + $k[0].elements),
+  $d[0] as $d | $d + {elements:($d.elements + $k[0].elements),
         products:{agentgateway:$agw, kagent:$kagent, substrate:$substrate},
         kagentVersion:$kv, kagentEdition:$ke, substrateVersion:$sv}')"
 
@@ -536,26 +539,25 @@ MANIFESTS="$(jq -n --slurpfile data <(_json "$DATA") --slurpfile gws <(_json "$G
   --slurpfile extras <(_json "$EXTRAS") \
   --slurpfile kobjs <(printf '%s' "$KDATA" | jq '.objs') -f "$GRAPH_LIB/manifests.jq")"
 
-RAW_YAML="$(printf '%s' "$MANIFESTS" | ruby -ryaml -rjson -e 'h=JSON.parse(STDIN.read);print JSON.generate(h.transform_values{|v| YAML.dump(v)})' 2>/dev/null || echo '{}')"
+_yaml_map() { ruby -ryaml -rjson -e 'h=JSON.parse(STDIN.read);print JSON.generate(h.transform_values{|v| YAML.dump(v)})' 2>/dev/null || echo '{}'; }
+RAW_YAML="$(printf '%s' "$MANIFESTS" | _yaml_map)"
+# kubectl-neat cleans metadata/status noise for copy/paste, but it also PRUNES empty-valued
+# keys — and under .spec an empty object can be a meaningful selector (e.g.
+# policies.auth.passthrough: {} chooses JWT passthrough over SigV4). Pruning it silently
+# changes behavior on re-apply. So neat for the metadata cleanup, then restore .spec verbatim
+# from the original object. All objects go through as one List: one run per object took minutes
+# on a large input. If the List doesn't come back whole, use the built-in strip.
+CLEANED=""
 if command -v kubectl-neat >/dev/null 2>&1; then
+  CLEANED="$(printf '%s' "$MANIFESTS" | jq -c '{apiVersion:"v1", kind:"List", items:[.[]]}' | kubectl-neat -f - -o json 2>/dev/null \
+    | jq -c --slurpfile m <(_json "$MANIFESTS") '$m[0] as $m | [$m | to_entries[]] as $e | (.items // []) as $n
+        | if ($n|length) != ($e|length) then empty else
+            reduce range(0; $e|length) as $i ({}; $e[$i].value as $o
+              | .[$e[$i].key] = ($n[$i] | if ($o|has("spec")) then .spec = $o.spec else . end)) end' 2>/dev/null || true)"
+fi
+if [ -n "$CLEANED" ]; then
   CLEAN_BY="kubectl-neat"
-  # kubectl-neat cleans metadata/status noise for copy/paste, but it also PRUNES empty-valued
-  # keys — and under .spec an empty object can be a meaningful selector (e.g.
-  # policies.auth.passthrough: {} chooses JWT passthrough over SigV4). Pruning it silently
-  # changes behavior on re-apply. So neat for the metadata cleanup, then restore .spec verbatim
-  # from the original object. Collect JSON, then one YAML transform (mirrors RAW_YAML / built-in).
-  NEATED="{}"
-  while IFS= read -r id; do
-    [ -z "$id" ] && continue
-    obj="$(printf '%s' "$MANIFESTS" | jq -c --arg k "$id" '.[$k]')"
-    n="$(printf '%s' "$obj" | kubectl-neat -f - -o json 2>/dev/null || true)"
-    [ -z "$n" ] && n="$obj"
-    merged="$(jq -cn --argjson n "$n" --argjson o "$obj" '$n | if ($o|has("spec")) then .spec=$o.spec else . end')"
-    NEATED="$(printf '%s' "$NEATED" | jq -c --arg k "$id" --argjson v "$merged" '.[$k]=$v')"
-  done <<EOF
-$(printf '%s' "$MANIFESTS" | jq -r 'keys[]')
-EOF
-  CLEAN_YAML="$(printf '%s' "$NEATED" | ruby -ryaml -rjson -e 'h=JSON.parse(STDIN.read);print JSON.generate(h.transform_values{|v| YAML.dump(v)})' 2>/dev/null || echo '{}')"
+  CLEAN_YAML="$(printf '%s' "$CLEANED" | _yaml_map)"
 else
   CLEAN_BY="built-in strip"
   CLEAN_YAML="$(printf '%s' "$MANIFESTS" | jq '
@@ -563,13 +565,28 @@ else
       .metadata.generation, .metadata.creationTimestamp, .metadata.selfLink, .status,
       .metadata.annotations."kubectl.kubernetes.io/last-applied-configuration")
       | if ((.metadata.annotations // {}) | length)==0 then del(.metadata.annotations) else . end;
-    map_values(clean)' \
-    | ruby -ryaml -rjson -e 'h=JSON.parse(STDIN.read);print JSON.generate(h.transform_values{|v| YAML.dump(v)})' 2>/dev/null || echo '{}')"
+    map_values(clean)' | _yaml_map)"
 fi
 YAML_MAP="$(jq -n --slurpfile raw <(_json "$RAW_YAML") --slurpfile clean <(_json "$CLEAN_YAML") --arg by "$CLEAN_BY" '
   $raw[0] as $raw | $clean[0] as $clean |
   reduce ($raw|keys[]) as $k ({}; .[$k]={raw:$raw[$k], clean:($clean[$k] // ""), cleanBy:$by})')"
 echo "    manifests embedded for $(printf '%s' "$YAML_MAP" | jq 'length') node(s)  (clean via ${CLEAN_BY})"
+
+# ── FILTER: the bundle label each node carries, and the terms the page starts with. ──
+# A term matches part of a namespace or bundle name, ignoring case. The page does the filtering.
+DATA="$(jq -c --slurpfile m <(_json "$MANIFESTS") --arg filter "$FILTER" '$m[0] as $m | .filter = $filter
+  | .elements |= map(if .data.source then . else ($m[.data.id].metadata.labels["solomog.io/bundle"]? // null) as $b
+      | if $b then .data.bundle = $b else . end end)' <(_json "$DATA"))"
+if [ -n "$FILTER" ]; then
+  hits="$(_json "$DATA" | jq '(.filter | ascii_downcase | [splits("[, ]+") | select(. != "")]) as $t
+    | [.elements[].data | select((.source|not) and (.ghost|not)) | [.ns, .bundle // empty | ascii_downcase] as $n | select(any($t[]; . as $x | any($n[]; contains($x))))] | length')"
+  if [ "$hits" = 0 ]; then
+    echo "    warn: FILTER='${FILTER}' matches no namespace or bundle. Showing everything." >&2
+    echo "      namespaces: $(_json "$DATA" | jq -r '[.elements[].data|select(.source|not)|.ns|select(. and (startswith("(")|not))]|unique|join(" ")')" >&2
+    echo "      bundles: $(_json "$DATA" | jq -r '[.elements[].data.bundle|values]|unique|if length==0 then "(none)" else join(" ") end')" >&2
+    DATA="$(_json "$DATA" | jq -c '.filter=""')"
+  else echo "    filter '${FILTER}': ${hits} node(s) match, shown with everything on their path"; fi
+fi
 
 # Build a compact dump payload for the HTML (per-gateway dumps + summary counts).
 DUMP_PAYLOAD="$(jq -cn --argjson dumps "$DUMPS" --arg version "$VERSION" --arg versionSource "$VERSION_SOURCE" --arg gitRevision "$GIT_REVISION" '
@@ -624,8 +641,10 @@ HTMLHEAD
 <div id="detail"><div class="empty">Click a node to inspect it, or open the dump panel.</div></div></div></div>
 <div id="controls">
   <span id="views"></span>
+  <span id="filterbox"><input id="filter" list="filter-names" size="24" placeholder="filter: namespace, bundle" autocomplete="off" spellcheck="false"><datalist id="filter-names"></datalist><button id="filter-clear" title="clear the filter">×</button></span>
   <label><input type="checkbox" id="unused"> unused components</label>
   <label><input type="checkbox" id="aux"> control-plane services</label>
+  <label id="collapse-label"><input type="checkbox" id="collapse" checked> group look-alikes</label>
   <button id="relayout">re-layout</button>
   <button id="show-dump" title="proxy /config_dump">dump</button>
 </div>

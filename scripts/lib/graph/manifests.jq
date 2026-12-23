@@ -9,22 +9,26 @@
         else .value |= redact end)
     elif type == "array" then map(redact)
     else . end;
-  $data[0] as $data | $gws[0] as $gws | $gcs[0] as $gcs | $rts[0] as $rts | $deps[0] as $deps | $pods[0] as $pods | $bes[0] as $bes
-  | $pols[0] as $pols | $kobjs[0] as $kobjs | $extras[0] as $extras
+  # Objects by "ns/name" (first one wins), so a large input isn't scanned once per node.
+  def at: (.metadata.namespace // "(cluster-scoped)") + "/" + .metadata.name;
+  def index_at(f): reduce .[] as $o ({}; ($o | f) as $k | if .[$k] then . else .[$k] = $o end);
+  $data[0] as $data | $kobjs[0] as $kobjs
+  | ($gws[0] | index_at(at)) as $gws | ($gcs[0] | index_at(at)) as $gcs | ($rts[0] | index_at(at)) as $rts
+  | ($deps[0] | index_at(at)) as $deps | ($pods[0] | index_at(at)) as $pods | ($pols[0] | index_at(at)) as $pols
+  | ($bes[0] | index_at(._rtype + " " + at)) as $bes | ($extras[0] | index_at((._rtype // "") + " " + at)) as $extras
   | ($data.elements | map(select(.data.source|not) | .data)) as $nodes
   | reduce $nodes[] as $n ({};
-      ($n.rtype) as $k | ($n.ns) as $ns | ($n.name) as $nm | ($n.id) as $id
+      ($n.rtype) as $k | ($n.id) as $id | (($n.ns // "") + "/" + ($n.name // "")) as $at
       | (( if   ($id|startswith("k:")) or $kobjs[$id] then $kobjs[$id]
-           elif $k=="gateway"      then first($gws[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif $k=="httproute"    then first($rts[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif $k=="gatewayclass" then first($gcs[]|select(.metadata.name==$nm))
-           elif $k=="deploy"       then first($deps[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif $k=="pod"          then first($pods[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
-           elif ($k|test("backend")) then first($bes[]|select(._rtype==$k and .metadata.namespace==$ns and .metadata.name==$nm))
-           elif ($k|test("polic"))   then first($pols[]|select(.metadata.namespace==$ns and .metadata.name==$nm))
+           elif $k=="gateway"      then $gws[$at]
+           elif $k=="httproute"    then $rts[$at]
+           elif $k=="gatewayclass" then $gcs["(cluster-scoped)/" + ($n.name // "")]
+           elif $k=="deploy"       then $deps[$at]
+           elif $k=="pod"          then $pods[$at]
+           elif (($k // "")|test("backend")) then $bes[$k + " " + $at]
+           elif (($k // "")|test("polic"))   then $pols[$at]
            else null end )
-         # first() of no match is empty, and empty resets a reduce. Coalesce to null.
-         // (first($extras[] | select(._rtype==$k and ((.metadata.namespace // "(cluster-scoped)")==$ns) and .metadata.name==$nm)) // null)
+         // $extras[($k // "") + " " + $at] // null
          ) as $obj
       # Drop kubectl's last-applied-configuration bookkeeping annotation (a redundant
       # serialized copy of the object). It's huge noise and — because it's stored with a

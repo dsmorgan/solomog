@@ -29,7 +29,7 @@ export -f _graph_fetch_one
 graph_fetch() {
   printf '%s' "$3" | jq -r --arg crds "$4" '($crds | split("\n")) as $c
       | [.[].resources[]] | unique_by(.name)[]
-      | select((.name as $n | $c | index($n)) or .name == "pods" or .name == "services" or .name == "deployments.apps")
+      | select((.name as $n | $c | index($n)) or .name == "pods" or .name == "services" or (.name | endswith(".apps")))
       | .name + " " + (.scope // "ns")' \
     | xargs -P 8 -L 1 bash -c 'set -o pipefail; _graph_fetch_one "$0" "$1" "$2" "$3"' "$1" "$2"
 }

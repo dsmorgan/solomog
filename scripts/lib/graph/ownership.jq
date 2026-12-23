@@ -16,8 +16,8 @@ $snap[0] as $snap | ($reg[0] | sort_by(.order)) as $reg
 | def byrtype($t): $snap[] | select(._rtype == $t);
   def key: (.metadata.namespace // "") + "/" + .metadata.name;
   def owner_of($s): first($reg[] | select(.controller) | .id as $p | .controller as $c | select($s | test($c)) | $p) // "other";
-  def is_route: ._rtype | test("^(http|grpc|tcp|tls)routes\\.gateway\\.networking\\.k8s\\.io$");
-  def route_rtype: {HTTPRoute:"httproutes",GRPCRoute:"grpcroutes",TCPRoute:"tcproutes",TLSRoute:"tlsroutes"}[.] + ".gateway.networking.k8s.io";
+  def is_route: ._rtype | test("^(http|grpc|tcp|tls|udp)routes\\.gateway\\.networking\\.k8s\\.io$");
+  def route_rtype: {HTTPRoute:"httproutes",GRPCRoute:"grpcroutes",TCPRoute:"tcproutes",TLSRoute:"tlsroutes",UDPRoute:"udproutes"}[.] + ".gateway.networking.k8s.io";
 
   ([byrtype("gatewayclasses.gateway.networking.k8s.io")
     | {key:.metadata.name, value:owner_of(.spec.controllerName // "")}] | from_entries) as $classes

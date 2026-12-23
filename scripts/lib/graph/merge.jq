@@ -27,7 +27,10 @@ $data[0] as $data | $models[0] as $models | $snap[0] as $snap | ($reg[0] | sort_
          ($copies | map(select(.linked and (.n.data.ghost|not)))) as $use
          | (if ($use|length) > 0 then $use else ($copies | map(select(.n.data.ghost|not)) | if length > 0 then .[0:1] else $copies[0:1] end) end) as $use
          | ($use | map(.n.data.product) | reduce .[] as $p ([]; if index($p) then . else . + [$p] end)) as $products
-         | $use[0].n | if ($products|length) > 1 then .data.products = $products else . end end ]) as $nodes
+         | $use[0].n | if ($products|length) > 1 then .data.products = $products else . end
+         # A ReferenceGrant that two products use lists the routes of both.
+         | if .data.uses and ($use|length) > 1 then .data.uses = ([$use[].n.data.uses[]?] | unique)
+             | .data.detail["used by"] = ([$use[].n.data.detail["used by"][]?] | unique | if length > 1 then map(select(. != "nothing")) else . end) else . end end ]) as $nodes
 # A model that only points at a node another model draws shares it too.
 | (reduce ($parts[] | select(.id) | .id as $p | .edges[].data | (.source, .target) | [., $p]) as $t ({}; .[$t[0]][$t[1]] = true)) as $touch
 | ($nodes | map(if .data.ghost then . else ((.data.products // [.data.product]) as $ps | ($touch[.data.id] // {} | keys) - $ps) as $more
