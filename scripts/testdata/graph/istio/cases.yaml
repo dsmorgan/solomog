@@ -1,0 +1,257 @@
+# Istio cases the live fixture lacks. Two teams share a mesh: "app" and "edge", with istiod in istio-system.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: istiod, namespace: istio-system, labels: {app: istiod, istio.io/rev: default}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: istiod}}
+  template: {metadata: {labels: {app: istiod}}, spec: {containers: [{name: discovery, image: "docker.io/istio/pilot:1.28.10"}]}}
+---
+# ── Policies for the whole mesh: one node each, no edges to workloads. ──
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: default, namespace: istio-system}
+spec: {mtls: {mode: STRICT}, portLevelMtls: {"9090": {mode: PERMISSIVE}}}
+---
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata: {name: logs, namespace: istio-system}
+spec: {accessLogging: [{providers: [{name: envoy}]}]}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: {name: everything, namespace: istio-system}
+spec: {host: "*.local", trafficPolicy: {tls: {mode: ISTIO_MUTUAL}}}
+---
+# In the root namespace, a selector reaches workloads in every namespace.
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata: {name: web-headers, namespace: istio-system}
+spec:
+  workloadSelector: {labels: {app: web}}
+  configPatches: [{applyTo: HTTP_FILTER, match: {context: SIDECAR_INBOUND}, patch: {operation: INSERT_BEFORE, value: {name: example}}}]
+---
+# ── Policies for one namespace or workload ──
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata: {name: default, namespace: app}
+spec: {egress: [{hosts: ["./*", "istio-system/*"]}]}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: deny-all, namespace: app}
+spec: {}
+---
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata: {name: jwt, namespace: app}
+spec:
+  selector: {matchLabels: {app: web}}
+  jwtRules: [{issuer: "https://issuer.example.test", jwksUri: "https://issuer.example.test/jwks"}]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: selects-nothing, namespace: app}
+spec: {selector: {matchLabels: {app: retired}}, action: DENY, rules: [{}]}
+---
+apiVersion: extensions.istio.io/v1alpha1
+kind: WasmPlugin
+metadata: {name: db-audit, namespace: app}
+spec: {selector: {matchLabels: {app: db}}, url: "oci://registry.example.test/audit:1", phase: AUTHZ}
+---
+apiVersion: networking.istio.io/v1beta1
+kind: ProxyConfig
+metadata: {name: threads, namespace: app}
+spec: {concurrency: 2}
+---
+# ── Istio Gateways: one works, one has no proxy, one is only referenced. ──
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ingress, namespace: edge}
+spec:
+  selector: {matchLabels: {istio: ingress}}
+  template: {metadata: {labels: {istio: ingress}}, spec: {containers: [{name: istio-proxy, image: auto}]}}
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata: {name: public, namespace: edge}
+spec:
+  selector: {istio: ingress}
+  servers: [{port: {number: 443, name: https, protocol: HTTPS}, hosts: ["*.example.test"], tls: {mode: SIMPLE, credentialName: public-cert}}]
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata: {name: no-proxy, namespace: edge}
+spec:
+  selector: {istio: retired}
+  servers: [{port: {number: 80, name: http, protocol: HTTP}, hosts: ["*"]}]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: {name: web, namespace: app}
+spec:
+  gateways: [edge/public, mesh]
+  hosts: ["*.example.test"]
+  http:
+    - match: [{uri: {prefix: /api}}]
+      delegate: {name: api, namespace: app}
+    - route:
+        - {destination: {host: web, subset: v1}, weight: 90}
+        - {destination: {host: web, subset: v9}, weight: 10}
+      mirror: {host: web.other.svc.cluster.local}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: {name: api, namespace: app}
+spec:
+  http:
+    - match: [{uri: {prefix: /api/orders}}]
+      route: [{destination: {host: orders.app.svc.cluster.local}}]
+    - route: [{destination: {host: eu.partner.example}}]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: {name: lost-delegate, namespace: app}
+spec: {http: [{route: [{destination: {host: web}}]}]}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: {name: no-gateway, namespace: app}
+spec:
+  gateways: [edge/gone]
+  hosts: [gone.example.test]
+  http: [{route: [{destination: {host: web}}]}]
+---
+# "web.app" has a dot, so Istio doesn't expand it: this is a missing outside host, not Service web.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: {name: short-name, namespace: app}
+spec:
+  hosts: [short]
+  tcp: [{route: [{destination: {host: web.app}}]}]
+---
+# ── DestinationRules ──
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: {name: web, namespace: app}
+spec: {host: web, subsets: [{name: v1, labels: {version: v1}}]}
+---
+# Private to its own namespace, so calls from app don't use it.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: {name: web-private, namespace: edge}
+spec: {exportTo: ["."], host: web.app.svc.cluster.local, subsets: [{name: v9, labels: {version: v9}}]}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: {name: db, namespace: app}
+spec: {host: db, trafficPolicy: {connectionPool: {tcp: {maxConnections: 10}}}}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: {name: missing-host, namespace: app}
+spec: {host: retired, trafficPolicy: {tls: {mode: ISTIO_MUTUAL}}}
+---
+# ── Outside hosts and virtual machines ──
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata: {name: partner, namespace: app}
+spec: {hosts: ["*.partner.example"], location: MESH_EXTERNAL, resolution: NONE, ports: [{number: 443, name: tls, protocol: TLS}]}
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata: {name: legacy, namespace: app}
+spec:
+  hosts: [legacy.example.test]
+  location: MESH_INTERNAL
+  resolution: STATIC
+  ports: [{number: 80, name: http, protocol: HTTP}]
+  workloadSelector: {labels: {app: legacy}}
+---
+apiVersion: networking.istio.io/v1
+kind: WorkloadEntry
+metadata: {name: legacy-vm, namespace: app}
+spec: {address: 192.0.2.10, labels: {app: legacy}}
+---
+apiVersion: networking.istio.io/v1
+kind: WorkloadGroup
+metadata: {name: batch, namespace: app}
+spec: {metadata: {labels: {app: batch}}, template: {serviceAccount: batch}}
+---
+# ── Workloads ──
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: app}
+spec: {selector: {app: web}, ports: [{port: 80}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: orders, namespace: app, labels: {istio.io/use-waypoint: waypoint}}
+spec: {selector: {app: orders}, ports: [{port: 80}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: db, namespace: app}
+spec: {selector: {app: db}, ports: [{port: 5432}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: app}
+spec:
+  selector: {matchLabels: {app: web}}
+  template: {metadata: {labels: {app: web, version: v1}}, spec: {containers: [{name: web, image: example}]}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: nobody-selects-me, namespace: app}
+spec:
+  selector: {matchLabels: {app: quiet}}
+  template: {metadata: {labels: {app: quiet}}, spec: {containers: [{name: quiet, image: example}]}}
+---
+# Two pods of one StatefulSet: drawn as one node.
+apiVersion: v1
+kind: Pod
+metadata: {name: db-0, namespace: app, labels: {app: db}, ownerReferences: [{apiVersion: apps/v1, kind: StatefulSet, name: db}]}
+spec: {containers: [{name: db, image: example}, {name: istio-proxy, image: auto}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: db-1, namespace: app, labels: {app: db}, ownerReferences: [{apiVersion: apps/v1, kind: StatefulSet, name: db}]}
+spec: {containers: [{name: db, image: example}], initContainers: [{name: istio-proxy, image: auto}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: orders-0, namespace: app, labels: {app: orders, istio.io/dataplane-mode: ambient}}
+spec: {containers: [{name: orders, image: example}]}
+---
+# ── Ambient: a waypoint with no GatewayClass in the files, and what attaches to it. ──
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: waypoint, namespace: app, labels: {istio.io/waypoint-for: service}}
+spec: {gatewayClassName: istio-waypoint, listeners: [{name: mesh, port: 15008, protocol: HBONE}]}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: orders-readers, namespace: app}
+spec:
+  targetRefs: [{group: "", kind: Service, name: orders}]
+  rules: [{to: [{operation: {methods: [GET]}}]}]
+---
+# Bound to a Service, not a Gateway.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: orders-mesh, namespace: app}
+spec:
+  parentRefs: [{group: "", kind: Service, name: orders}]
+  rules: [{backendRefs: [{name: orders, port: 80, weight: 9}, {name: orders-canary, port: 80, weight: 1}]}]
+---
+# Another product's waypoint: Istio must leave it alone.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: kgateway-waypoint}
+spec: {controllerName: solo.io/enterprise-kgateway}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: not-istio, namespace: app}
+spec: {gatewayClassName: kgateway-waypoint, listeners: [{name: mesh, port: 15088, protocol: HTTP}]}

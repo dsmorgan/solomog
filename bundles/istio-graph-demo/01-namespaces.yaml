@@ -1,0 +1,14 @@
+# istiodemo-gw:      both gateways, run by the platform team. Not injected; the gateway pod opts in.
+# istiodemo-shop:    the application. Every pod gets a sidecar.
+# istiodemo-partner: plays an outside service. No sidecar, so it's also the plaintext client in the tests.
+apiVersion: v1
+kind: Namespace
+metadata: {name: istiodemo-gw, labels: {solomog.io/bundle: istio-graph-demo}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: istiodemo-shop, labels: {istio-injection: enabled, solomog.io/bundle: istio-graph-demo}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: istiodemo-partner, labels: {solomog.io/bundle: istio-graph-demo}}

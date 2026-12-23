@@ -1,0 +1,152 @@
+# go-httpbin: /hostname returns the pod name, so the tests can tell catalog v1 from v2.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: istiodemo-shop
+  labels: {app: web, solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata:
+      labels: {app: web, solomog.io/bundle: istio-graph-demo}
+      annotations: {sidecar.istio.io/proxyCPU: 10m, sidecar.istio.io/proxyMemory: 64Mi}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:v2.15.0
+          env: [{name: USE_REAL_HOSTNAME, value: "true"}]
+          ports: [{containerPort: 8080}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {app: web}
+  ports: [{name: http, port: 80, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-v1
+  namespace: istiodemo-shop
+  labels: {app: catalog, version: v1, solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {app: catalog, version: v1}}
+  template:
+    metadata:
+      labels: {app: catalog, version: v1, solomog.io/bundle: istio-graph-demo}
+      annotations: {sidecar.istio.io/proxyCPU: 10m, sidecar.istio.io/proxyMemory: 64Mi}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:v2.15.0
+          env: [{name: USE_REAL_HOSTNAME, value: "true"}]
+          ports: [{containerPort: 8080}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-v2
+  namespace: istiodemo-shop
+  labels: {app: catalog, version: v2, solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {app: catalog, version: v2}}
+  template:
+    metadata:
+      labels: {app: catalog, version: v2, solomog.io/bundle: istio-graph-demo}
+      annotations: {sidecar.istio.io/proxyCPU: 10m, sidecar.istio.io/proxyMemory: 64Mi}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:v2.15.0
+          env: [{name: USE_REAL_HOSTNAME, value: "true"}]
+          ports: [{containerPort: 8080}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog
+  namespace: istiodemo-shop
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {app: catalog}
+  ports: [{name: http, port: 80, targetPort: 8080}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: client, namespace: istiodemo-shop, labels: {solomog.io/bundle: istio-graph-demo}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client
+  namespace: istiodemo-shop
+  labels: {app: client, solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {app: client}}
+  template:
+    metadata:
+      labels: {app: client, solomog.io/bundle: istio-graph-demo}
+      annotations: {sidecar.istio.io/proxyCPU: 10m, sidecar.istio.io/proxyMemory: 64Mi}
+    spec:
+      serviceAccountName: client
+      containers:
+        - name: curl
+          image: curlimages/curl:8.11.1
+          command: ["sleep", "infinity"]
+          resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+# The outside service that the ServiceEntry points at, and a client with no sidecar.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rates
+  namespace: istiodemo-partner
+  labels: {app: rates, solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {app: rates}}
+  template:
+    metadata:
+      labels: {app: rates, solomog.io/bundle: istio-graph-demo}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:v2.15.0
+          env: [{name: USE_REAL_HOSTNAME, value: "true"}]
+          ports: [{containerPort: 8080}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rates
+  namespace: istiodemo-partner
+  labels: {solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {app: rates}
+  ports: [{name: http, port: 80, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client
+  namespace: istiodemo-partner
+  labels: {app: client, solomog.io/bundle: istio-graph-demo}
+spec:
+  selector: {matchLabels: {app: client}}
+  template:
+    metadata:
+      labels: {app: client, solomog.io/bundle: istio-graph-demo}
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.11.1
+          command: ["sleep", "infinity"]
+          resources: {requests: {cpu: 10m, memory: 16Mi}}
