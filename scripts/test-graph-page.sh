@@ -19,6 +19,21 @@ assert_eq "Istio gateway as a DaemonSet" "$(en gateways.networking.istio.io:mesh
 assert_eq "DaemonSet pods aren't drawn twice" "$(q '[.elements[].data|select(.rel=="selector" and (.target|startswith("pod:")))]|length')" 0
 assert_eq "DaemonSet readiness" "$(nf daemonsets.apps:mesh/edge '.status+" "+.detail.ready')" "bad 1/2"
 
+echo "==> cases from the phase 3 review"
+G="$FIX/page"
+# one <name> [VAR=value...]: render a fixture into $TEST_TMP/<name>.html, .log and .data
+one() { local n="$1"; shift; render "$@"; mv "$OUT_HTML" "$TEST_TMP/$n.html"; printf '%s' "$OUT_LOG" > "$TEST_TMP/$n.log"; printf '%s' "$D" > "$TEST_TMP/$n.data"; }
+one script INPUT="$G/script-in-annotation.yaml" & one grants INPUT="$G/grant-per-tenant.json" &
+one rules INPUT="$G/policy-per-rule.json" & one subset INPUT="$G/one-subset-differs.json" & wait
+one two INPUT="$G/two-controllers.json" STATUS=exported & one undrawn INPUT="$G/agentgateway-undrawn.json" &
+one same INPUT="$G/same-name-policies.json" & one mesh INPUT="$G/mesh-policy.json" & one hidden INPUT="$G/only-unused-matches.yaml" FILTER=lonely & wait
+assert_eq "config can't close the script element" "$(grep -c '</script>' "$TEST_TMP/script.html")" "$(grep -c '</script>' "$TEST_TMP/mesh.html")"
+D="$(cat "$TEST_TMP/two.data")"
+assert_eq "a route one of two controllers rejected isn't active" "$(q '[.elements[].data|select(.kind=="HTTPRoute")|.status]|unique|join(" ")')" bad
+assert_contains "and the panel says which" "$(q '[.elements[].data|select(.kind=="HTTPRoute")|.detail["status by product"][]?]|join(" ")')" "istio: inactive"
+assert_contains "what agentgateway doesn't draw is reported" "$(cat "$TEST_TMP/undrawn.log")" "not drawn for agentgateway: ReferenceGrant ×1, TCPRoute ×1, TLSRoute ×1, UDPRoute ×1"
+assert_eq "each node has its own YAML" "$(sed -n 's/^window\.SOLOMOG_YAML=\(.*\);$/\1/p' "$TEST_TMP/same.html" | jq -r 'to_entries[]|select(.key|startswith("wafpolicy:"))|.value|[.raw,.clean]|all(test("kind: WAFPolicy"))')" true
+
 echo "==> filter on the command line"
 render INPUT="$FIX/kgateway/delegation.json" STATUS=exported FILTER=sbs
 assert_contains "matches are counted" "$OUT_LOG" "filter 'sbs':"
@@ -76,6 +91,26 @@ assert_eq "what they share stays one node" "$(has ten $S:edge/shared)" true
 assert_eq "picking a member draws it by itself" "$(has t5 $R:edge/t5)$(has t5 $S:edge/t5) $(jq -r '[.nodes[]|select(.members>0)|.members]|unique|tojson' "$TEST_TMP/t5")" "truetrue [10]"
 assert_eq "its path skips the group" "$(jq -r '[.path[]|select(startswith("__group"))]|length' "$TEST_TMP/t5")" 0
 assert_eq "a small graph isn't grouped" "$(jq '[.nodes[]|select(.members>0)]|length' "$TEST_TMP/dlg")" 0
+
+echo "==> page, cases from the phase 3 review"
+page_state "$TEST_TMP/script.html" > "$TEST_TMP/p-script" & page_state "$TEST_TMP/rules.html" > "$TEST_TMP/p-rules" &
+page_state "$TEST_TMP/subset.html" > "$TEST_TMP/p-subset" & page_state "$TEST_TMP/hidden.html" > "$TEST_TMP/p-hidden" & wait
+page_state "$TEST_TMP/grants.html" > "$TEST_TMP/p-grants" &
+T3="$(jq -r '[.elements[].data|select(.kind=="HTTPRoute" and .ns=="t3")][0].id' "$TEST_TMP/grants.data")"
+PICK="$T3" page_state "$TEST_TMP/grants.html" > "$TEST_TMP/p-t3" &
+PICK=peerauthentications.security.istio.io:istio-system/default page_state "$TEST_TMP/mesh.html" > "$TEST_TMP/p-meshpol" &
+PICK=$R:app/r page_state "$TEST_TMP/mesh.html" > "$TEST_TMP/p-meshroute" & wait
+groups() { jq -r '[.nodes[]|select(.members>0)|.label]|sort|join(", ")' "$TEST_TMP/$1"; }
+assert_eq "a page with a script in its config still draws" "$(jq -r '.nodes|length > 0' "$TEST_TMP/p-script")" true
+assert_eq "a policy on the whole route isn't grouped with rule policies" "$(jq '[.nodes[]|select(.members==12)]|length' "$TEST_TMP/p-rules")" 0
+assert_eq "a route to another subset stays out of the group" "$(groups p-subset)" "VirtualService ×11"
+assert_not_contains "a tenant without a grant isn't grouped with the others" "$(groups p-grants)" "×12"
+assert_contains "the others are" "$(groups p-grants)" "HTTPRoute ×11"
+assert_eq "a route picked from a group brings its grant" "$(jq -r '[.path[]|select(startswith("referencegrants"))]|length' "$TEST_TMP/p-t3")" 1
+PA=peerauthentications.security.istio.io
+assert_eq "a route's path has the mesh and namespace policies" "$(has p-meshroute $PA:istio-system/default path)$(has p-meshroute $PA:app/strict path)" truetrue
+assert_eq "a mesh policy's path has the Gateway and route" "$(has p-meshpol gateway:is/igw path)$(has p-meshpol $R:app/r path)" truetrue
+assert_eq "a filter that matches only unused config shows it" "$(jq -r '[.nodes[]|select(.id|test("lonely"))]|length' "$TEST_TMP/p-hidden")" 1
 
 echo "==> edges and labels"
 page_state "$DLG" kgateway > "$TEST_TMP/k" 

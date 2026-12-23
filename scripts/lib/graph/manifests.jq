@@ -14,7 +14,7 @@
   def index_at(f): reduce .[] as $o ({}; ($o | f) as $k | if .[$k] then . else .[$k] = $o end);
   $data[0] as $data | $kobjs[0] as $kobjs
   | ($gws[0] | index_at(at)) as $gws | ($gcs[0] | index_at(at)) as $gcs | ($rts[0] | index_at(at)) as $rts
-  | ($deps[0] | index_at(at)) as $deps | ($pods[0] | index_at(at)) as $pods | ($pols[0] | index_at(at)) as $pols
+  | ($deps[0] | index_at(at)) as $deps | ($pods[0] | index_at(at)) as $pods | ($pols[0] | index_at((._rtype // "") + " " + at)) as $pols
   | ($bes[0] | index_at(._rtype + " " + at)) as $bes | ($extras[0] | index_at((._rtype // "") + " " + at)) as $extras
   | ($data.elements | map(select(.data.source|not) | .data)) as $nodes
   | reduce $nodes[] as $n ({};
@@ -26,7 +26,7 @@
            elif $k=="deploy"       then $deps[$at]
            elif $k=="pod"          then $pods[$at]
            elif (($k // "")|test("backend")) then $bes[$k + " " + $at]
-           elif (($k // "")|test("polic"))   then $pols[$at]
+           elif $pols[($k // "") + " " + $at] then $pols[$k + " " + $at]
            else null end )
          // $extras[($k // "") + " " + $at] // null
          ) as $obj

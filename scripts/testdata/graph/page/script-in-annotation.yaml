@@ -1,0 +1,12 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: kgateway}
+spec: {controllerName: kgateway.dev/kgateway}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: gw
+  namespace: a
+  annotations: {note: "</script><script>document.title='PWNED'</script>"}
+spec: {gatewayClassName: kgateway, listeners: [{name: http, port: 80, protocol: HTTP}]}

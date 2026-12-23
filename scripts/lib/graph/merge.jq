@@ -28,6 +28,11 @@ $data[0] as $data | $models[0] as $models | $snap[0] as $snap | ($reg[0] | sort_
          | (if ($use|length) > 0 then $use else ($copies | map(select(.n.data.ghost|not)) | if length > 0 then .[0:1] else $copies[0:1] end) end) as $use
          | ($use | map(.n.data.product) | reduce .[] as $p ([]; if index($p) then . else . + [$p] end)) as $products
          | $use[0].n | if ($products|length) > 1 then .data.products = $products else . end
+         # Each controller reports on its own half. The node shows the worst, and the panel says whose it is.
+         | ($use | map(.n.data | {p:.product, s:.status}) | unique) as $st
+         | if ($st | map(.s) | unique | length) > 1 then
+             .data.status = first(("bad", "warn", "ok", "na") as $s | select(any($st[]; .s == $s)) | $s)
+             | .data.detail["status by product"] = [$st[] | .p + ": " + ({ok:"active", bad:"inactive", warn:"warning"}[.s] // "not reported")] else . end
          # A ReferenceGrant that two products use lists the routes of both.
          | if .data.uses and ($use|length) > 1 then .data.uses = ([$use[].n.data.uses[]?] | unique)
              | .data.detail["used by"] = ([$use[].n.data.detail["used by"][]?] | unique | if length > 1 then map(select(. != "nothing")) else . end) else . end end ]) as $nodes

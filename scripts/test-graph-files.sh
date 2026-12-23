@@ -82,7 +82,7 @@ assert_eq "chat source file" "$(printf '%s' "$D" | jq -r '.elements[]|select(.da
 assert_contains "skipped secret" "$OUT_LOG" "Secret"
 assert_not_contains "no inline key" "$(cat "$OUT_HTML")" "AKIAINLINE"
 assert_not_contains "no secret key" "$(cat "$OUT_HTML")" "AKIASECRET"
-assert_contains "redacted marker" "$(cat "$OUT_HTML")" "<redacted>"
+assert_contains "redacted marker" "$(cat "$OUT_HTML")" '\u003credacted>'
 assert_contains "secretRef name kept" "$(cat "$OUT_HTML")" "bedrock-secret"
 assert_contains "subtitle" "$(cat "$OUT_HTML")" "status not evaluated"
 

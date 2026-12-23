@@ -305,6 +305,8 @@ GRT="$(_json "$GRT" | _owned_rt grpcroutes.gateway.networking.k8s.io)"
 LS="$(_json "$LS" | _owned_ls)"; ELS="$(_json "$ELS" | _owned_ls)"
 other_gw="$(jq -r '[.gateways|to_entries[]|select(.value=="other")|.key]|join(", ")' "$SNAP_DIR/own.json")"
 [ -n "$other_gw" ] && echo "    skipped Gateway (its GatewayClass belongs to no product graph knows): ${other_gw}"
+other_gc="$(jq -r '[.classes|to_entries[]|select(.value=="other")|.key]|join(", ")' "$SNAP_DIR/own.json")"
+[ -n "$other_gc" ] && echo "    skipped GatewayClass (no product graph knows): ${other_gc}"
 other_rt="$(jq -r '[.routes|to_entries[]|select(.value==["other"])|.key|split(" ")[1]]|join(", ")' "$SNAP_DIR/own.json")"
 [ -n "$other_rt" ] && echo "    skipped route (attached only to a skipped Gateway): ${other_rt}"
 
@@ -327,6 +329,15 @@ if [ "$HAS_AGW" = false ] && [ "$HAS_KAGENT" = false ] && [ "$HAS_SUBSTRATE" = f
   fi
   echo "Nothing to graph on '${CLUSTER}': no config for ${known}, or Agent Substrate." >&2
   exit 0
+fi
+# What agentgateway may use but its model doesn't draw. The kgateway and Istio models report on
+# ReferenceGrants and BackendTLSPolicies themselves.
+if [ "$HAS_AGW" = true ]; then
+  undrawn="$(jq -r --slurpfile snap "$SNAP_DIR/snap.json" '. as $own | [ $snap[0][]
+      | if (.kind | test("^(TCP|TLS|UDP)Route$")) and ($own.routes[._rtype+" "+.metadata.namespace+"/"+.metadata.name] == ["agentgateway"]) then .kind
+        elif (.kind == "ReferenceGrant" or .kind == "BackendTLSPolicy") and ($own.present | any(. == "kgateway" or . == "istio") | not) then .kind
+        else empty end ] | group_by(.) | map("\(.[0]) ×\(length)") | join(", ")' "$SNAP_DIR/own.json")"
+  [ -n "$undrawn" ] && echo "    not drawn for agentgateway: ${undrawn}"
 fi
 # No agentgateway Gateway on a cluster → leave its half empty.
 if [ "$HAS_AGW" = false ]; then
@@ -567,7 +578,7 @@ else
       | if ((.metadata.annotations // {}) | length)==0 then del(.metadata.annotations) else . end;
     map_values(clean)' | _yaml_map)"
 fi
-YAML_MAP="$(jq -n --slurpfile raw <(_json "$RAW_YAML") --slurpfile clean <(_json "$CLEAN_YAML") --arg by "$CLEAN_BY" '
+YAML_MAP="$(jq -cn --slurpfile raw <(_json "$RAW_YAML") --slurpfile clean <(_json "$CLEAN_YAML") --arg by "$CLEAN_BY" '
   $raw[0] as $raw | $clean[0] as $clean |
   reduce ($raw|keys[]) as $k ({}; .[$k]={raw:$raw[$k], clean:($clean[$k] // ""), cleanBy:$by})')"
 echo "    manifests embedded for $(printf '%s' "$YAML_MAP" | jq 'length') node(s)  (clean via ${CLEAN_BY})"
@@ -579,7 +590,7 @@ DATA="$(jq -c --slurpfile m <(_json "$MANIFESTS") --arg filter "$FILTER" '$m[0] 
       | if $b then .data.bundle = $b else . end end)' <(_json "$DATA"))"
 if [ -n "$FILTER" ]; then
   hits="$(_json "$DATA" | jq '(.filter | ascii_downcase | [splits("[, ]+") | select(. != "")]) as $t
-    | [.elements[].data | select((.source|not) and (.ghost|not)) | [.ns, .bundle // empty | ascii_downcase] as $n | select(any($t[]; . as $x | any($n[]; contains($x))))] | length')"
+    | [.elements[].data | select((.source|not) and (.ghost|not)) | [.ns, .bundle // empty | select(startswith("(")|not) | ascii_downcase] as $n | select(any($t[]; . as $x | any($n[]; contains($x))))] | length')"
   if [ "$hits" = 0 ]; then
     echo "    warn: FILTER='${FILTER}' matches no namespace or bundle. Showing everything." >&2
     echo "      namespaces: $(_json "$DATA" | jq -r '[.elements[].data|select(.source|not)|.ns|select(. and (startswith("(")|not))]|unique|join(" ")')" >&2
@@ -624,20 +635,25 @@ if [ -n "$PRESENT" ]; then
 fi
 KINDS="$(printf '%s' "$REG" | jq -c 'map(.kinds // {}) | reduce .[] as $k ({}; . + $k)')"
 
+# Config is untrusted text. A "</script>" in an annotation or an inline response body would end
+# the script element, so JSON goes in with every "<" escaped, and plain text goes in as HTML text.
+_embed() { printf 'window.%s=' "$1"; printf '%s' "$2" | sed 's/</\\u003c/g'; printf ';\n'; }
+_html() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+
 # ── Assemble the self-contained HTML (vendored Cytoscape + inlined data + app). ─
 mkdir -p "$(dirname "$OUT")"
 {
   cat <<HTMLHEAD
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>solomog graph · ${CLUSTER}</title>
+<title>solomog graph · $(_html "$CLUSTER")</title>
 <style>
 HTMLHEAD
   cat "$GRAPH_LIB/page.css"
   cat <<HTMLHEAD
 </style></head><body><div id="wrap"><div id="cy"></div>
 <div id="grip" title="drag to resize"></div>
-<div id="side"><h1>solomog graph</h1><div class="sub">${SUBTITLE}</div>
+<div id="side"><h1>solomog graph</h1><div class="sub">$(_html "$SUBTITLE")</div>
 <div id="detail"><div class="empty">Click a node to inspect it, or open the dump panel.</div></div></div></div>
 <div id="controls">
   <span id="views"></span>
@@ -653,10 +669,10 @@ HTMLHEAD
 HTMLHEAD
   cat "$CYTO"
   echo '</script><script>'
-  printf 'window.SOLOMOG_DATA=%s;\n' "$DATA"
-  printf 'window.SOLOMOG_YAML=%s;\n' "$YAML_MAP"
-  printf 'window.SOLOMOG_DUMP=%s;\n' "$DUMP_PAYLOAD"
-  printf 'window.SOLOMOG_KINDS=%s;\n' "$KINDS"
+  _embed SOLOMOG_DATA "$DATA"
+  _embed SOLOMOG_YAML "$YAML_MAP"
+  _embed SOLOMOG_DUMP "$DUMP_PAYLOAD"
+  _embed SOLOMOG_KINDS "$KINDS"
   cat "$GRAPH_LIB/page.js"
   echo '</script></body></html>'
 } > "$OUT"

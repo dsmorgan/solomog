@@ -127,6 +127,17 @@
   var CHAIN={gatewayClassName:1,controllerName:1,manages:1,extension:1,unused:1,permits:1};
   function relOf(e){return e.data('relation')||e.data('rel');}
   function isUp(e){return !!e.data('up')||/^(parentRef|targetRef)/.test(relOf(e));}
+  // What an Istio policy without a selector applies to: workloads and their Services in its namespace, or,
+  // from the root namespace, everything in the mesh that istiod configures.
+  var WIDE={'namespace policy':1,'mesh policy':1}, WORK={Service:1,Deployment:1,DaemonSet:1,Pod:1,WorkloadEntry:1};
+  function governed(p){
+    var out=[];
+    p.outgoers('edge').forEach(function(e){
+      if(relOf(e)==='namespace policy') out=out.concat(cy.nodes().filter(function(m){return WORK[m.data('kind')]&&m.data('ns')===p.data('ns')&&m.data('role')!=='controlplane';}).toArray());
+      if(relOf(e)==='mesh policy') out=out.concat(e.target().outgoers('edge').filter(function(x){return relOf(x)==='mesh'||relOf(x)==='manages';}).targets().toArray());
+    });
+    return out;
+  }
   function pathOf(seeds,ok){
     var nodes={}, edges={};
     function walk(from,dir,follow){   // dir 1 is downstream, -1 is upstream
@@ -150,7 +161,8 @@
     // A policy affects its targets, so their paths are its path.
     seeds.forEach(function(n){
       if(n.data('role')!=='policy') return;
-      n.outgoers('edge').forEach(function(e){if(isUp(e)&&relOf(e)!=='namespace policy'&&ok(e.target().id())&&!STRUCTURAL[relOf(e)]) start.push(e.target());});
+      n.outgoers('edge').forEach(function(e){if(isUp(e)&&relOf(e)!=='namespace policy'&&ok(e.target().id())&&relOf(e)!=='mesh policy') start.push(e.target());});
+      start=start.concat(governed(n).filter(function(m){return ok(m.id());}));
     });
     walk(start,-1); walk(start,1);
     eachNode(function(n){
@@ -168,6 +180,14 @@
         e.target().outgoers('edge').forEach(function(x){
           if((relOf(x)==='controllerName'||relOf(x)==='parametersRef')&&ok(x.target().id())){edges[x.id()]=true;nodes[x.target().id()]=true;}
         });
+      });
+    });
+    // Istio policies for a namespace or the mesh hang from istiod, but they govern workloads on the path.
+    cy.nodes('[role="policy"]').forEach(function(p){
+      if(!ok(p.id())||nodes[p.id()]&&seeds.indexOf(p)<0) return;
+      var on=seeds.indexOf(p)>=0||governed(p).some(function(m){return nodes[m.id()];});
+      if(on) p.outgoers('edge').forEach(function(e){
+        if(WIDE[relOf(e)]&&ok(e.target().id())){nodes[p.id()]=nodes[e.target().id()]=true;edges[e.id()]=true;}
       });
     });
     // A ReferenceGrant names namespaces. Its path is the routes it allows and their edges to the target.
@@ -203,7 +223,7 @@
   function terms(){return STATE.filter.toLowerCase().split(/[,\s]+/).filter(Boolean);}
   function matches(n){
     if(n.data('ghost')||n.data('isUnusedAnchor')) return false;
-    var names=[n.data('ns'),n.data('bundle')].filter(Boolean).map(function(x){return x.toLowerCase();});
+    var names=[n.data('ns'),n.data('bundle')].filter(function(x){return x&&x[0]!=='(';}).map(function(x){return x.toLowerCase();});
     return terms().some(function(t){return names.some(function(x){return x.indexOf(t)>=0;});});
   }
   function applyFilter(shown){
@@ -221,7 +241,7 @@
 
   // ── groups: many nodes with the same connections become one ──
   // Nodes start alike when kind and status match, then split until every member of a class has the
-  // same edges to the same classes. A class under the minimum is drawn node by node, and so are the
+  // same edges, labels included, to the same classes. A class under the minimum is drawn node by node, and so are the
   // nodes picked from a group's panel, which can split other classes, so that repeats.
   var GROUP_MIN=10, REP={}, APART={};
   function groupLookAlikes(shown){
@@ -233,9 +253,13 @@
     });
     var es=cy.edges().filter(function(e){return adj[e.source().id()]&&adj[e.target().id()];}).toArray();
     es.forEach(function(e){
-      var s=e.source().id(), t=e.target().id(), r=relOf(e);
+      var s=e.source().id(), t=e.target().id(), r=e.data('rel');
       adj[s].push(['>'+r+':',t]); adj[t].push(['<'+r+':',s]);
     });
+    // Which routes a ReferenceGrant allows isn't an edge, but it is a difference.
+    ids.forEach(function(id){(cy.getElementById(id).data('uses')||[]).forEach(function(u){
+      if(adj[u.from]){adj[id].push(['uses:',u.from]);adj[u.from].push(['used by:',id]);}
+    });});
     function start(id){
       if(own[id]) return '='+id;
       var n=cy.getElementById(id), d=n.data();
@@ -260,17 +284,20 @@
       var g=cy.add({group:'nodes',data:{id:id,isGroup:true,members:m,label:d.kind+' ×'+m.length,name:m.length+' look-alikes',kind:d.kind,kindKey:d.kindKey,
         styleKey:d.styleKey,role:d.role,plane:d.plane,product:d.product,products:d.products,root:d.root,ghost:d.ghost,orphan:d.orphan,status:d.status,
         ns:nss.length>1?nss.length+' namespaces':nss[0]}});
+      var uses=[]; m.forEach(function(x){uses=uses.concat(cy.getElementById(x).data('uses')||[]);});
+      if(uses.length) g.data('uses',uses);
       ['orphan','context','bridge'].forEach(function(c){if(cy.getElementById(m[0]).hasClass(c)) g.addClass(c);});
     });
     var merged={};
     es.forEach(function(e){
-      var s=REP[e.source().id()]||e.source().id(), t=REP[e.target().id()]||e.target().id(), r=relOf(e);
+      var s=REP[e.source().id()]||e.source().id(), t=REP[e.target().id()]||e.target().id();
+      var times=String(e.data('rel')).match(/ ×(\d+)$/), r=times?e.data('rel').slice(0,-times[0].length):e.data('rel');
       if(s===t||(s===e.source().id()&&t===e.target().id())) return;
       var k='__ge_'+s+'>'+t+'>'+r;
-      if(!merged[k]) merged[k]={id:k,source:s,target:t,relation:r,up:isUp(e),cross:e.data('cross'),refCount:0};
-      merged[k].refCount++;
+      if(!merged[k]) merged[k]={id:k,source:s,target:t,text:r,relation:relOf(e),up:isUp(e),cross:e.data('cross'),refCount:0};
+      merged[k].refCount+=times?Number(times[1]):1;
     });
-    cy.add(Object.keys(merged).map(function(k){var d=merged[k]; d.rel=d.relation==='unused'?'unused':d.relation+(d.refCount>1?' ×'+d.refCount:''); return {group:'edges',data:d};}));
+    cy.add(Object.keys(merged).map(function(k){var d=merged[k]; d.rel=d.relation==='unused'?'unused':d.text+(d.refCount>1?' ×'+d.refCount:''); return {group:'edges',data:d};}));
     return out;
   }
 
@@ -447,7 +474,7 @@
     });
   }
 
-  function esc(s){return String(s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function row(k,v){return '<tr><td class="key">'+esc(k)+'</td><td>'+v+'</td></tr>';}
   // Minimal, safe YAML syntax highlighter (best-effort colour; never breaks layout).
   function hlYaml(s){
@@ -491,9 +518,13 @@
       h+='<div class="hint" style="color:#ffb454;margin-top:6px">⚠ CR status is active but this resource is not in the proxy /config_dump</div>';
     if(d.isGroup){
       document.getElementById('detail').innerHTML=h+'<div class="hint" style="margin-top:6px">'+d.members.length+' '+esc(d.kind)
-        +' objects with the same status and the same connections. Click one to draw it by itself, with its own path.</div>'
+        +' objects with the same status and the same connections. Other fields, such as hostnames, can differ. Click one to draw it by itself, with its own path.</div>'
         +'<table>'+row('namespace',esc(d.ns))+'</table><button id="ungroup">Show all '+d.members.length+'</button><div class="members">'
         +d.members.map(function(id){var m=cy.getElementById(id).data();return '<a href="#'+encodeURIComponent(id)+'">'+esc((m.ns&&m.ns[0]!=='('?m.ns+'/':'')+m.name)+'</a>';}).join('')+'</div>';
+      // The hash stays the same when a member is picked twice, so hashchange can't be the only trigger.
+      Array.prototype.forEach.call(document.querySelectorAll('.members a'),function(a){
+        a.onclick=function(){if(a.hash===location.hash) pickFromHash();};
+      });
       document.getElementById('ungroup').onclick=function(){d.members.forEach(function(id){APART[id]=true;});applyVisibility();relayout();};
       CUR=null; return;
     }
@@ -635,7 +666,7 @@
       +(hasCross?' · <span style="color:#ff9e64">- - cross-product traffic</span>':'')
       +(CROWDED?' · '+CROWDED+' label(s) hidden for space: click a node to see its own':'')
       +(groups?'<br><b style="color:#8a97b0">groups:</b> a double border is many look-alikes; click it to list them':'')
-      +(terms().length?'<br><b style="color:#8a97b0">filter:</b> '+(MATCHED?MATCHED+' match; dimmed nodes are on their path':'<span style="color:#ff8098">nothing in this view matches</span>'):'');
+      +(terms().length?'<br><b style="color:#8a97b0">filter:</b> '+(MATCHED?MATCHED+' match; dimmed nodes are on their path':'<span style="color:#ff8098">nothing in this view matches'+(cy.nodes().some(function(n){return matches(n)&&!n.data('isGroup');})?'. Try the “all” view, or the unused and control-plane boxes':'')+'</span>'):'');
     document.getElementById('legend').innerHTML=h;
   }
 
@@ -671,6 +702,14 @@
     if(!realGw){ STATE.unused=true; document.getElementById('unused').checked=true; }
   }
 
+  // FILTER= can name config that starts hidden. Show it rather than an empty page.
+  function showHiddenMatches(){
+    var hits=cy.nodes().filter(matches);
+    if(!terms().length||!hits.length||hits.some(passesToggles)) return;
+    if(hits.some(function(n){return n.data('orphan');})){STATE.unused=true;document.getElementById('unused').checked=true;}
+    if(!hits.some(passesToggles)){STATE.aux=true;document.getElementById('aux').checked=true;}
+  }
+
   // controls
   document.getElementById('unused').addEventListener('change',function(e){STATE.unused=e.target.checked;applyVisibility();relayout();});
   document.getElementById('aux').addEventListener('change',function(e){STATE.aux=e.target.checked;applyVisibility();relayout();});
@@ -695,6 +734,7 @@
   document.getElementById('filter-clear').addEventListener('click',function(){setFilter('');});
   document.getElementById('relayout').addEventListener('click',relayout);
   markOrphans();      // flag + cluster config nothing uses
+  showHiddenMatches();
   applyVisibility();  // unused config + aux control-plane services hidden by default
   relayout();
   // deep-link: opening #<node-id> selects that node (shareable link to a resource's panel)

@@ -77,7 +77,12 @@ def cert_refs: . as $o | .spec.listeners[]?.tls.certificateRefs[]?
 # The grants in $snap, each with _used (the crossings it allows) and _ours. An unused grant is $me's
 # unless every namespace it names holds only another product's routes or Gateways.
 def grants_for($me; $crossings; $snap; $own):
-  ($crossings | unique | group_by(.to.ns) | map({key:.[0].to.ns, value:.}) | from_entries) as $cross
+  # Another product's routes can use the same grant. They count as users, but don't make it $me's.
+  ([$snap[] | select(._rtype | test("^[a-z]+routes\\.gateway\\.networking\\.k8s\\.io$"))
+      | select($own.routes[._rtype + " " + .metadata.namespace + "/" + .metadata.name] // [] | index($me) | not) | .metadata.namespace as $ns
+      | crossing(.spec.rules[]?.backendRefs[]? | {kind:(.kind // "Service"), group:(.group // ""), ns:(.namespace // $ns), name}
+          | .id = (if .kind == "Service" and .group == "" then rid("services"; .ns; .name) else null end)) | .other = true]) as $others
+  | ($crossings + $others | unique | group_by(.to.ns) | map({key:.[0].to.ns, value:.}) | from_entries) as $cross
   | (reduce ($snap[] | (._rtype + " " + (.metadata.namespace // "") + "/" + .metadata.name) as $k
         | if $own.routes[$k] then [.kind + " " + .metadata.namespace, ($own.routes[$k] | index($me) != null)]
           elif ._rtype == "gateways.gateway.networking.k8s.io" then ["Gateway " + .metadata.namespace, $own.gateways[.metadata.namespace + "/" + .metadata.name] == $me]
@@ -87,7 +92,7 @@ def grants_for($me; $crossings; $snap; $own):
           | select(any($g.spec.from[]?; .group == $c.fg and .kind == $c.fk and .namespace == $c.fn)
                and any($g.spec.to[]?; (.group // "") == $c.to.group and .kind == $c.to.kind and (.name == null or .name == $c.to.name)))] as $used
       | [.spec.from[]? | if .group == "gateway.networking.k8s.io" then $nsUse[.kind + " " + .namespace] // {} else {other:.group} end] as $from
-      | . + {_used:$used, _ours:(($used|length) > 0), _named:any($from[]; .["true"]),
+      | . + {_used:$used, _ours:any($used[]; .other|not), _named:any($from[]; .["true"]),
              _foreign:any($from[]; (.["false"] and (.["true"]|not)) or (.other and (.other | contains($me) | not)))} ];
 # A grant names namespaces, not routes, so the panel lists the routes it allows and .uses lets the page highlight them.
 def grant_fields: ._used as $u | {role:"grant", config:true, uses:[$u[] | select(.to.id) | {from, to:.to.id}] | unique,
